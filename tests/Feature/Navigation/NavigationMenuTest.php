@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PlanTier;
 use App\Enums\RefundStatus;
 use App\Enums\Role;
 use App\Models\Booking;
@@ -196,6 +197,19 @@ test('inside an agency, all staff get the catalog on the top bar', function (Rol
     'admin' => Role::Admin,
     'manager' => Role::Manager,
     'staff' => Role::Staff,
+]);
+
+test('inside an agency with QR check-in, staff get the scanner and the stop codes; without it, neither', function (?PlanTier $tier, bool $shown) {
+    $tenant = tenantOnDomain(tier: $tier);
+    tenancy()->initialize($tenant);
+
+    $checkIn = collect(navigationFor(User::factory()->role(Role::Staff)->for($tenant)->create(), tenantContext: true))->firstWhere('label', 'Check-in');
+
+    expect($checkIn === null ? null : navigationHrefs([$checkIn]))
+        ->toBe($shown ? [route('tenant.check-in'), route('tenant.check-in.stops')] : null);
+})->with([
+    'on Basic' => [PlanTier::Basic, true],
+    'with no plan' => [null, false],
 ]);
 
 test('tenant context never exposes a central link', function (Role $role) {
