@@ -146,7 +146,7 @@ class NavigationMenu
         // Every member of staff sees the bookings; the count is the decisions
         // waiting on those who take them.
         $bookings = $user->can('viewAny', Booking::class)
-            ? [$this->section(__('Bookings'), 'ticket', route('tenant.bookings'), 'tenant.bookings', $this->bookingsAwaitingDecision($user))]
+            ? [$this->section(__('Bookings'), 'ticket', route('tenant.bookings'), 'tenant.bookings*', $this->bookingsAwaitingDecision($user))]
             : [];
 
         $catalog = $user->can('viewAny', Item::class)

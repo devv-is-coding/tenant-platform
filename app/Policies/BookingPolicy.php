@@ -7,12 +7,16 @@ use App\Models\Booking;
 use App\Models\User;
 
 /**
- * The booking approval workflow (TM-2): all of the agency's staff see its
- * bookings; its Managers and its Admin approve, reject and cancel them.
+ * The booking approval workflow (TM-2) and the bookings desk (TS-4): all of
+ * the agency's staff see its bookings, take cash and bank transfers against
+ * them, and mark by hand whether the guest came; its Managers and its Admin
+ * approve, reject and cancel them.
  *
- * Approving and rejecting need Bookings. Cancelling never does: an agency
- * that lost the feature must still be able to release a customer's hold.
- * AgencyPolicy refuses every one of them while the agency is read-only.
+ * Approving, rejecting and recording a payment need Bookings. Cancelling and
+ * marking whether the guest came never do: an agency that lost the feature
+ * must still release a customer's hold, and finish a booking so its guest
+ * can review it. AgencyPolicy refuses every one of them while the agency is
+ * read-only.
  */
 class BookingPolicy extends AgencyPolicy
 {
@@ -25,11 +29,38 @@ class BookingPolicy extends AgencyPolicy
     }
 
     /**
-     * Get the plan feature one ability needs: cancelling needs none.
+     * Get the plan feature one ability needs: cancelling and marking whether
+     * the guest came need none.
      */
     protected function featureFor(string $ability): ?PlanFeature
     {
-        return $ability === 'cancel' ? null : $this->feature();
+        return in_array($ability, ['cancel', 'markFulfilment'], true) ? null : $this->feature();
+    }
+
+    /**
+     * Determine whether the user can open a booking.
+     */
+    public function view(User $user, Booking $booking): bool
+    {
+        return $this->isStaffOfCurrentAgency($user);
+    }
+
+    /**
+     * Determine whether the user can record cash or a bank transfer against a
+     * booking.
+     */
+    public function recordPayment(User $user, Booking $booking): bool
+    {
+        return $this->isStaffOfCurrentAgency($user);
+    }
+
+    /**
+     * Determine whether the user can mark by hand that the guest checked in,
+     * was served, or never came.
+     */
+    public function markFulfilment(User $user, Booking $booking): bool
+    {
+        return $this->isStaffOfCurrentAgency($user);
     }
 
     /**
