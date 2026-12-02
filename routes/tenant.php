@@ -47,5 +47,6 @@ Route::middleware('tenant')->group(function () {
         Route::livewire('catalog', 'pages::tenant.catalog.index')->name('tenant.catalog');
         Route::livewire('catalog/new', 'pages::tenant.catalog.listing')->name('tenant.catalog.create');
         Route::livewire('catalog/{listing}', 'pages::tenant.catalog.listing')->whereNumber('listing')->name('tenant.catalog.show');
+        Route::livewire('catalog/{listing}/options/{option}/stock', 'pages::tenant.catalog.inventory')->whereNumber(['listing', 'option'])->name('tenant.catalog.inventory');
     });
 });

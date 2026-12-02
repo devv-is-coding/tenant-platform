@@ -681,6 +681,9 @@ new #[Title('Listing')] class extends Component {
                             <flux:table.cell align="end">{{ $option->price->format() }}</flux:table.cell>
                             <flux:table.cell align="end">
                                 <div class="flex justify-end gap-1">
+                                    @if ($option->availability_mode->consumesInventory())
+                                        <flux:button size="xs" variant="ghost" inset="top bottom" :href="route('tenant.catalog.inventory', [$this->listing->id, $option->id])" wire:navigate>{{ __('Stock') }}</flux:button>
+                                    @endif
                                     @if ($this->canEdit)
                                         <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="openOption({{ $option->id }})">{{ __('Edit') }}</flux:button>
                                         <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="toggleOption({{ $option->id }})">{{ $option->is_active ? __('Turn off') : __('Turn on') }}</flux:button>
