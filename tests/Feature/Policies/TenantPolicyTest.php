@@ -216,3 +216,21 @@ test('only the agency\'s own admin may see its plan, team, billing and restore r
     'another agency\'s admin' => [Role::Admin, 'tanjay', false],
     'a super admin' => [Role::SuperAdmin, null, false],
 ]);
+
+test('only super admins may release a closed agency\'s customers', function (Role $role, bool $allowed) {
+    $tenant = Tenant::factory()->make(['id' => 'dumaguete', 'status' => TenantStatus::Closed]);
+    $user = User::factory()->role($role)->make(['tenant_id' => $role->isTenantRole() ? 'dumaguete' : null]);
+
+    expect($user->can('releaseCustomers', $tenant))->toBe($allowed);
+})->with($superAdminsOnly);
+
+test('a super admin may release an agency\'s customers only while it is closed', function (TenantStatus $status, bool $allowed) {
+    $tenant = Tenant::factory()->make(['status' => $status]);
+
+    expect(User::factory()->superAdmin()->make()->can('releaseCustomers', $tenant))->toBe($allowed);
+})->with([
+    'closed' => [TenantStatus::Closed, true],
+    'active' => [TenantStatus::Active, false],
+    'suspended' => [TenantStatus::Suspended, false],
+    'paused' => [TenantStatus::Paused, false],
+]);

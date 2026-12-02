@@ -3,12 +3,14 @@
 namespace App\Services\Navigation;
 
 use App\Enums\BookingApprovalStatus;
+use App\Enums\CustomerTransferStatus;
 use App\Enums\ItemStatus;
 use App\Enums\PlanChangeRequestStatus;
 use App\Enums\RefundStatus;
 use App\Enums\RestoreRequestStatus;
 use App\Models\AuditEvent;
 use App\Models\Booking;
+use App\Models\CustomerTransfer;
 use App\Models\Item;
 use App\Models\PlanChangeRequest;
 use App\Models\Refund;
@@ -195,6 +197,16 @@ class NavigationMenu
             );
         }
 
+        if ($user->can('viewAny', CustomerTransfer::class)) {
+            $links[] = $this->link(
+                __('Customers leaving'),
+                __('Customers asking to move to another agency: release or decline.'),
+                route('tenant.customer-transfers'),
+                'arrow-right-start-on-rectangle',
+                'tenant.customer-transfers',
+            );
+        }
+
         return $links;
     }
 
@@ -215,7 +227,8 @@ class NavigationMenu
 
     /**
      * Count the decisions waiting on the user, shown beside Approvals: the
-     * listings sent for approval and the refunds asked for.
+     * listings sent for approval, the refunds asked for and the customers
+     * asking to leave.
      */
     private function waitingDecisionCount(User $user): int
     {
@@ -227,6 +240,13 @@ class NavigationMenu
 
         if ($user->can('viewAny', Refund::class)) {
             $count += Refund::query()->where('status', RefundStatus::Requested)->count();
+        }
+
+        if ($user->can('viewAny', CustomerTransfer::class)) {
+            $count += CustomerTransfer::query()
+                ->where('from_tenant_id', tenant('id'))
+                ->where('status', CustomerTransferStatus::Pending)
+                ->count();
         }
 
         return $count;

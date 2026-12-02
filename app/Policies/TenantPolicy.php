@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\Role;
+use App\Enums\TenantStatus;
 use App\Models\Tenant;
 use App\Models\User;
 
@@ -65,6 +66,16 @@ class TenantPolicy
     public function manageAdmins(User $user, Tenant $tenant): bool
     {
         return $user->isSuperAdmin() && ! $tenant->trashed();
+    }
+
+    /**
+     * Determine whether the user can release a closed agency's customer to the
+     * agency they asked to move to. A closed agency keeps its customers, but
+     * has nobody left to release them (SA-12).
+     */
+    public function releaseCustomers(User $user, Tenant $tenant): bool
+    {
+        return $user->isSuperAdmin() && ! $tenant->trashed() && $tenant->status === TenantStatus::Closed;
     }
 
     /**

@@ -42,5 +42,6 @@ Route::middleware('tenant')->group(function () {
         Route::livewire('bookings', 'pages::tenant.bookings')->name('tenant.bookings');
         Route::livewire('refunds', 'pages::tenant.refunds')->name('tenant.refunds');
         Route::livewire('reviews', 'pages::tenant.reviews')->name('tenant.reviews');
+        Route::livewire('customer-transfers', 'pages::tenant.customer-transfers')->name('tenant.customer-transfers');
     });
 });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Customers\ReleaseCustomerTransferAction;
 use App\Actions\Restore\RestoreRecordAction;
 use App\Actions\Restore\RestoreTenantAction;
 use App\Actions\Subscriptions\DeleteSubscriptionAction;
@@ -14,10 +15,12 @@ use App\Actions\Tenants\DeleteAgencyUserAction;
 use App\Actions\Tenants\DeleteTenantAction;
 use App\Actions\Tenants\RevokeAgencyAdminAction;
 use App\Enums\AuditAction;
+use App\Enums\CustomerTransferStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PlanFeature;
 use App\Enums\Role;
 use App\Enums\TenantStatus;
+use App\Models\CustomerTransfer;
 use App\Models\PlanChangeRequest;
 use App\Models\PlatformAuditEvent;
 use App\Models\Subscription;
@@ -40,7 +43,9 @@ use Livewire\Component;
 /*
 | An agency's platform record. Everything here is read from the central
 | database - its staff accounts, its subscription and the platform's audit
-| trail about it. The super admin never reads the agency's own database.
+| trail about it. The super admin never reads the agency's own database;
+| the one exception is releasing a closed agency's customer, whose action
+| checks there that nothing is still open.
 */
 new class extends Component {
     /**
@@ -95,6 +100,13 @@ new class extends Component {
     public ?int $revoking_id = null;
 
     public string $revoke_reason = '';
+
+    /**
+     * The closed agency's customer transfer the release confirmation is open
+     * for. Set only by confirmReleaseCustomer(), never by the browser.
+     */
+    #[Locked]
+    public ?int $releasing_transfer_id = null;
 
     public ?int $subscription_plan_id = null;
 
@@ -635,6 +647,68 @@ new class extends Component {
         unset($this->users, $this->activeAdmins, $this->deletedRecords, $this->recentActivity, $this->revoking);
         Flux::modals()->close();
         Flux::toast(variant: 'success', text: __(':name\'s admin access was revoked.', ['name' => $admin->full_name]));
+    }
+
+    /**
+     * Open the release confirmation for a closed agency's customer asking to
+     * move to another agency.
+     */
+    public function confirmReleaseCustomer(int $id): void
+    {
+        $this->authorize('releaseCustomers', $this->tenant);
+        $transfer = $this->tenant->customerTransfersOut()->where('status', CustomerTransferStatus::Pending)->findOrFail($id);
+
+        $this->resetErrorBag();
+        $this->releasing_transfer_id = $transfer->id;
+        unset($this->releasingTransfer);
+
+        Flux::modal('release-customer')->show();
+    }
+
+    /**
+     * Release the customer the confirmation is open for, on the closed
+     * agency's behalf. The action checks the agency's own records for
+     * anything still open, and refuses if there is.
+     */
+    public function releaseCustomer(ReleaseCustomerTransferAction $transfers): void
+    {
+        $transfer = $this->tenant->customerTransfersOut()->findOrFail($this->releasing_transfer_id);
+
+        $released = $transfers->release(Auth::user(), $transfer);
+
+        $this->reset('releasing_transfer_id');
+        unset($this->leavingCustomers, $this->releasingTransfer, $this->recentActivity);
+        Flux::modals()->close();
+        Flux::toast(variant: 'success', text: __(':customer now belongs to :agency.', [
+            'customer' => $released->customer?->full_name,
+            'agency' => $released->toTenant?->name,
+        ]));
+    }
+
+    /**
+     * Get the closed agency's customers waiting to move to another agency,
+     * longest waiting first.
+     *
+     * @return Collection<int, CustomerTransfer>
+     */
+    #[Computed]
+    public function leavingCustomers(): Collection
+    {
+        return $this->tenant->customerTransfersOut()
+            ->with(['customer', 'toTenant'])
+            ->where('status', CustomerTransferStatus::Pending)
+            ->oldest('requested_at')
+            ->oldest('id')
+            ->get();
+    }
+
+    /**
+     * Get the customer transfer the release confirmation is open for.
+     */
+    #[Computed]
+    public function releasingTransfer(): ?CustomerTransfer
+    {
+        return $this->releasing_transfer_id === null ? null : $this->tenant->customerTransfersOut()->with(['customer', 'toTenant'])->find($this->releasing_transfer_id);
     }
 
     /**
@@ -1198,6 +1272,67 @@ new class extends Component {
                 </form>
             </flux:modal>
         </aside>
+
+        @if ($tenant->status === TenantStatus::Closed && ! $tenant->trashed())
+            <section class="flex flex-col gap-4 lg:col-span-3">
+                <div>
+                    <flux:heading size="lg" level="2">{{ __('Customers asking to leave') }}</flux:heading>
+                    <flux:text class="mt-1">{{ __('A closed agency keeps its customers, but has nobody left to release them. Release one here once nothing is open with the agency; it keeps them all if it resubscribes.') }}</flux:text>
+                </div>
+
+                <flux:table>
+                    <flux:table.columns>
+                        <flux:table.column>{{ __('Customer') }}</flux:table.column>
+                        <flux:table.column class="max-sm:hidden">{{ __('Moving to') }}</flux:table.column>
+                        <flux:table.column class="max-md:hidden">{{ __('Asked') }}</flux:table.column>
+                        <flux:table.column align="end"><span class="sr-only">{{ __('Actions') }}</span></flux:table.column>
+                    </flux:table.columns>
+
+                    <flux:table.rows>
+                        @forelse ($this->leavingCustomers as $transfer)
+                            <flux:table.row :key="$transfer->id">
+                                <flux:table.cell>
+                                    <span class="font-medium text-zinc-800 dark:text-white">{{ $transfer->customer?->full_name }}</span>
+                                    <flux:text size="sm">{{ $transfer->customer?->email }}</flux:text>
+                                </flux:table.cell>
+                                <flux:table.cell class="max-sm:hidden">{{ $transfer->toTenant?->name }}</flux:table.cell>
+                                <flux:table.cell class="max-md:hidden">{{ $transfer->requested_at->diffForHumans() }}</flux:table.cell>
+                                <flux:table.cell align="end">
+                                    @can('releaseCustomers', $tenant)
+                                        <flux:button size="xs" variant="primary" inset="top bottom" wire:click="confirmReleaseCustomer({{ $transfer->id }})">{{ __('Release') }}</flux:button>
+                                    @endcan
+                                </flux:table.cell>
+                            </flux:table.row>
+                        @empty
+                            <flux:table.row>
+                                <flux:table.cell colspan="4" class="py-8 text-center">{{ __('No customers are asking to leave.') }}</flux:table.cell>
+                            </flux:table.row>
+                        @endforelse
+                    </flux:table.rows>
+                </flux:table>
+
+                <flux:modal name="release-customer" class="md:w-[28rem]">
+                    @if ($this->releasingTransfer)
+                        <form wire:submit="releaseCustomer" class="space-y-6">
+                            <div>
+                                <flux:heading size="lg">{{ __('Release :customer?', ['customer' => $this->releasingTransfer->customer?->full_name]) }}</flux:heading>
+                                <flux:text class="mt-2">{{ __('Their account moves to :agency and they are signed out of :closed\'s app. Their bookings and payments stay with :closed. Refused while they have a booking, a balance or a refund still open there.', ['agency' => $this->releasingTransfer->toTenant?->name, 'closed' => $tenant->name ?? $tenant->id]) }}</flux:text>
+                            </div>
+
+                            <flux:error name="transfer" />
+
+                            <div class="flex justify-end gap-2">
+                                <flux:modal.close>
+                                    <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                                </flux:modal.close>
+
+                                <flux:button type="submit" variant="primary">{{ __('Release') }}</flux:button>
+                            </div>
+                        </form>
+                    @endif
+                </flux:modal>
+            </section>
+        @endif
 
         <section class="flex flex-col gap-4 lg:col-span-3">
             <flux:heading size="lg" level="2">{{ __('Subscription history') }}</flux:heading>
