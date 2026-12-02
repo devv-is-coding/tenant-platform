@@ -70,3 +70,28 @@ test('a read-only agency\'s manager sees the queue but cannot decide', function 
         ->and($decide->allowed())->toBeFalse()
         ->and($decide->message())->toBe('This agency is suspended, so its records are read-only.');
 });
+
+test('any of the agency\'s staff writes listings; customers do not', function (Role $role, bool $writes) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+
+    expect(itemPolicyAnswer($tenant, User::factory()->role($role)->for($tenant)->create(), 'create')->allowed())->toBe($writes);
+})->with([
+    'admin' => [Role::Admin, true],
+    'manager' => [Role::Manager, true],
+    'staff' => [Role::Staff, true],
+    'customer' => [Role::Customer, false],
+]);
+
+test('a listing is changed only while it is a draft or was rejected', function (string $state, bool $changeable) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $listing = withinTenant($tenant, fn (): Item => ($state === 'draft' ? Item::factory() : Item::factory()->{$state}())->create());
+
+    expect(withinTenant($tenant, fn (): bool => Gate::forUser($staff)->allows('update', $listing)))->toBe($changeable);
+})->with([
+    'a draft' => ['draft', true],
+    'a rejected one' => ['rejected', true],
+    'one waiting for approval' => ['pending', false],
+    'an approved one' => ['approved', false],
+    'a published one' => ['published', false],
+]);

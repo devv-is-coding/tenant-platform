@@ -185,6 +185,19 @@ test('inside an agency, all staff get the bookings; managers and the admin also 
     'staff' => [Role::Staff, null],
 ]);
 
+test('inside an agency, all staff get the catalog on the top bar', function (Role $role) {
+    $tenant = tenantOnDomain();
+    tenancy()->initialize($tenant);
+
+    $catalog = collect(navigationFor(User::factory()->role($role)->for($tenant)->create(), tenantContext: true))->firstWhere('label', 'Catalog');
+
+    expect($catalog['href'] ?? null)->toBe(route('tenant.catalog'));
+})->with([
+    'admin' => Role::Admin,
+    'manager' => Role::Manager,
+    'staff' => Role::Staff,
+]);
+
 test('tenant context never exposes a central link', function (Role $role) {
     $sections = navigationFor(User::factory()->role($role)->create(), tenantContext: true);
 

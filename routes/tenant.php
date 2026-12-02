@@ -43,5 +43,9 @@ Route::middleware('tenant')->group(function () {
         Route::livewire('refunds', 'pages::tenant.refunds')->name('tenant.refunds');
         Route::livewire('reviews', 'pages::tenant.reviews')->name('tenant.reviews');
         Route::livewire('customer-transfers', 'pages::tenant.customer-transfers')->name('tenant.customer-transfers');
+
+        Route::livewire('catalog', 'pages::tenant.catalog.index')->name('tenant.catalog');
+        Route::livewire('catalog/new', 'pages::tenant.catalog.listing')->name('tenant.catalog.create');
+        Route::livewire('catalog/{listing}', 'pages::tenant.catalog.listing')->whereNumber('listing')->name('tenant.catalog.show');
     });
 });

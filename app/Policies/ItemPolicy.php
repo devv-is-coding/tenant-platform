@@ -7,11 +7,15 @@ use App\Models\Item;
 use App\Models\User;
 
 /**
- * The listing approval workflow (TM-1): any of the agency's staff sends a
- * listing for approval; its Managers and its Admin (who can do everything a
- * manager can) approve, reject, publish and unpublish. Staff never decide,
- * so nobody on staff can approve their own listing; a manager may approve a
- * listing they wrote themselves.
+ * The catalog (TS-1) and the listing approval workflow (TM-1): any of the
+ * agency's staff writes listings and sends them for approval; its Managers
+ * and its Admin (who can do everything a manager can) approve, reject,
+ * publish and unpublish. Staff never decide, so nobody on staff can approve
+ * their own listing; a manager may approve a listing they wrote themselves.
+ *
+ * A listing is edited only while it is a draft or was rejected
+ * (ItemStatus::isEditable()), so nothing reaches customers unapproved; its
+ * stops, options and gallery follow the listing.
  *
  * Every step needs Catalog, and AgencyPolicy refuses them all while the
  * agency is read-only. Reading the catalog is never gated.
@@ -51,6 +55,23 @@ class ItemPolicy extends AgencyPolicy
     public function viewApprovalQueue(User $user): bool
     {
         return $this->isDeciderOfCurrentAgency($user);
+    }
+
+    /**
+     * Determine whether the user can write a new listing.
+     */
+    public function create(User $user): bool
+    {
+        return $this->isStaffOfCurrentAgency($user);
+    }
+
+    /**
+     * Determine whether the user can change a listing, its stops, options and
+     * gallery: only a draft or a rejected one.
+     */
+    public function update(User $user, Item $item): bool
+    {
+        return $this->isStaffOfCurrentAgency($user) && $item->item_status->isEditable();
     }
 
     /**

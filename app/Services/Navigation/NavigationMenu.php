@@ -149,9 +149,14 @@ class NavigationMenu
             ? [$this->section(__('Bookings'), 'ticket', route('tenant.bookings'), 'tenant.bookings', $this->bookingsAwaitingDecision($user))]
             : [];
 
+        $catalog = $user->can('viewAny', Item::class)
+            ? [$this->section(__('Catalog'), 'rectangle-stack', route('tenant.catalog'), 'tenant.catalog*')]
+            : [];
+
         return [
             $this->section(__('Dashboard'), 'squares-2x2', route('tenant.dashboard'), 'tenant.dashboard'),
             ...$bookings,
+            ...$catalog,
             ...($approvals === [] ? [] : [$this->dropdown(__('Approvals'), 'check-badge', [$this->group(null, $approvals)], count: $this->waitingDecisionCount($user))]),
             ...($groups === [] ? [] : [$this->dropdown(__('Agency'), 'building-office', $groups)]),
         ];
