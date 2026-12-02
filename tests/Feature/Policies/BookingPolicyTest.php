@@ -21,15 +21,18 @@ function bookingPolicyAnswer(Tenant $tenant, User $user, string $ability): Respo
     ));
 }
 
-test('all the agency\'s staff see its bookings, but only managers and the admin decide or cancel them', function (Closure $makeUser, bool $isStaff, bool $decides) {
+test('all the agency\'s staff see its bookings, take payments and mark whether the guest came, but only managers and the admin decide or cancel them', function (Closure $makeUser, bool $isStaff, bool $decides) {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $user = $makeUser($tenant);
 
     expect([
         'viewAny' => bookingPolicyAnswer($tenant, $user, 'viewAny')->allowed(),
+        'view' => bookingPolicyAnswer($tenant, $user, 'view')->allowed(),
+        'recordPayment' => bookingPolicyAnswer($tenant, $user, 'recordPayment')->allowed(),
+        'markFulfilment' => bookingPolicyAnswer($tenant, $user, 'markFulfilment')->allowed(),
         'decide' => bookingPolicyAnswer($tenant, $user, 'decide')->allowed(),
         'cancel' => bookingPolicyAnswer($tenant, $user, 'cancel')->allowed(),
-    ])->toBe(['viewAny' => $isStaff, 'decide' => $decides, 'cancel' => $decides]);
+    ])->toBe(['viewAny' => $isStaff, 'view' => $isStaff, 'recordPayment' => $isStaff, 'markFulfilment' => $isStaff, 'decide' => $decides, 'cancel' => $decides]);
 })->with([
     'its admin' => [fn (Tenant $tenant) => User::factory()->role(Role::Admin)->for($tenant)->create(), true, true],
     'its manager' => [fn (Tenant $tenant) => User::factory()->role(Role::Manager)->for($tenant)->create(), true, true],
@@ -58,4 +61,15 @@ test('a read-only agency\'s manager sees its bookings but can neither decide nor
     expect(bookingPolicyAnswer($tenant, $manager, 'viewAny')->allowed())->toBeTrue()
         ->and(bookingPolicyAnswer($tenant, $manager, 'decide')->allowed())->toBeFalse()
         ->and(bookingPolicyAnswer($tenant, $manager, 'cancel')->message())->toBe('This agency is suspended, so its records are read-only.');
+});
+
+test('without Bookings in its plan staff cannot take a payment, but can still mark whether the guest came', function () {
+    $tenant = tenantOnDomain(tier: null);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+
+    $payment = bookingPolicyAnswer($tenant, $staff, 'recordPayment');
+
+    expect($payment->allowed())->toBeFalse()
+        ->and($payment->message())->toBe('Bookings desk is available on Basic.')
+        ->and(bookingPolicyAnswer($tenant, $staff, 'markFulfilment')->allowed())->toBeTrue();
 });

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Enums\PlanFeature;
+use App\Http\Middleware\EnsureTenantHasFeature;
 use App\Http\Middleware\EnsureUserBelongsToTenant;
 use App\Http\Middleware\RedirectAgencyStaffToDashboard;
 use Illuminate\Support\Facades\Route;
@@ -40,8 +42,22 @@ Route::middleware('tenant')->group(function () {
         Route::livewire('billing', 'pages::tenant.billing')->name('tenant.billing');
         Route::livewire('listing-approvals', 'pages::tenant.listing-approvals')->name('tenant.listing-approvals');
         Route::livewire('bookings', 'pages::tenant.bookings')->name('tenant.bookings');
+        Route::livewire('bookings/{booking}', 'pages::tenant.booking')->whereNumber('booking')->name('tenant.bookings.show');
         Route::livewire('refunds', 'pages::tenant.refunds')->name('tenant.refunds');
         Route::livewire('reviews', 'pages::tenant.reviews')->name('tenant.reviews');
         Route::livewire('customer-transfers', 'pages::tenant.customer-transfers')->name('tenant.customer-transfers');
+
+        Route::livewire('catalog', 'pages::tenant.catalog.index')->name('tenant.catalog');
+        Route::livewire('catalog/new', 'pages::tenant.catalog.listing')->name('tenant.catalog.create');
+        Route::livewire('catalog/{listing}', 'pages::tenant.catalog.listing')->whereNumber('listing')->name('tenant.catalog.show');
+        Route::livewire('catalog/{listing}/options/{option}/stock', 'pages::tenant.catalog.inventory')->whereNumber(['listing', 'option'])->name('tenant.catalog.inventory');
+        Route::middleware(EnsureTenantHasFeature::using(PlanFeature::QrCheckIn))->group(function () {
+            Route::livewire('check-in', 'pages::tenant.check-in.scan')->name('tenant.check-in');
+            Route::livewire('check-in/stops', 'pages::tenant.check-in.stop-codes')->name('tenant.check-in.stops');
+        });
+        Route::livewire('catalog/{listing}/map', 'pages::tenant.catalog.map')
+            ->whereNumber('listing')
+            ->middleware(EnsureTenantHasFeature::using(PlanFeature::ItineraryMap))
+            ->name('tenant.catalog.map');
     });
 });

@@ -297,7 +297,7 @@ new #[Title('Bookings')] class extends Component {
                 @php($firstLine = $booking->lines->first())
                 <flux:table.row :key="$booking->id">
                     <flux:table.cell>
-                        <span class="font-medium">{{ $booking->reference }}</span>
+                        <flux:link :href="route('tenant.bookings.show', $booking->id)" wire:navigate class="font-medium">{{ $booking->reference }}</flux:link>
                         <flux:text size="sm">{{ $booking->created_at?->diffForHumans() }}</flux:text>
                     </flux:table.cell>
 

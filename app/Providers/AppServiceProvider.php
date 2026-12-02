@@ -5,8 +5,10 @@ namespace App\Providers;
 use App\Enums\PlanFeature;
 use App\Models\Booking;
 use App\Models\CustomerTransfer;
+use App\Models\InventoryBatch;
 use App\Models\Item;
 use App\Models\Media;
+use App\Models\Option;
 use App\Models\Passkey;
 use App\Models\Payment;
 use App\Models\PersonalAccessToken;
@@ -109,8 +111,10 @@ class AppServiceProvider extends ServiceProvider
         Relation::enforceMorphMap([
             'booking' => Booking::class,
             'customer_transfer' => CustomerTransfer::class,
+            'inventory_batch' => InventoryBatch::class,
             'item' => Item::class,
             'media' => Media::class,
+            'option' => Option::class,
             'payment' => Payment::class,
             'plan_change_request' => PlanChangeRequest::class,
             'plan_feature' => PlanFeatureSetting::class,

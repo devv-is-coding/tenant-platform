@@ -1,0 +1,159 @@
+<?php
+
+use App\Actions\Catalog\ListingApprovalAction;
+use App\Enums\AvailabilityMode;
+use App\Enums\ItemStatus;
+use App\Enums\ItemType;
+use App\Enums\PlanTier;
+use App\Enums\Role;
+use App\Models\Item;
+use App\Models\ItineraryStop;
+use App\Models\Media;
+use App\Models\Option;
+use App\Models\Tenant;
+use App\Models\TourProfile;
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\UploadedFile;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+
+use function Pest\Laravel\actingAs;
+
+/**
+ * Open a listing's page (or a new listing's, with the type) as the user, from
+ * within the agency.
+ *
+ * @param  array<string, mixed>  $parameters
+ */
+function listingPage(Tenant $tenant, User $user, array $parameters): Testable
+{
+    tenancy()->initialize($tenant);
+
+    return Livewire::withQueryParams(isset($parameters['type']) ? ['type' => $parameters['type']] : [])
+        ->actingAs($user)
+        ->test('pages::tenant.catalog.listing', isset($parameters['listing']) ? ['listing' => $parameters['listing']] : []);
+}
+
+/**
+ * A draft tour from 1 to 6 December 2026. Call inside the agency.
+ */
+function draftTour(): Item
+{
+    $tour = Item::factory()->create(['name' => 'Hokkaido Winter Tour']);
+    TourProfile::factory()->for($tour)->create(['departs_on' => '2026-12-01', 'returns_on' => '2026-12-06']);
+
+    return $tour;
+}
+
+test('staff open the catalog on the agency\'s domain', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    withinTenant($tenant, fn (): Item => Item::factory()->create(['name' => 'Hokkaido Winter Tour']));
+
+    actingAs(User::factory()->role(Role::Staff)->for($tenant)->create())
+        ->get("http://{$tenant->id}.localhost/catalog")
+        ->assertOk()
+        ->assertSee('Hokkaido Winter Tour');
+});
+
+test('another agency\'s listing is not found', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $elsewhere = withinTenant(tenantOnDomain(tier: PlanTier::Basic), fn (): Item => Item::factory()->create());
+    withinTenant($tenant, fn () => Item::query()->whereKey($elsewhere->id)->forceDelete());
+
+    actingAs(User::factory()->role(Role::Staff)->for($tenant)->create())
+        ->get("http://{$tenant->id}.localhost/catalog/{$elsewhere->id}")
+        ->assertNotFound();
+});
+
+test('staff write a tour, give it a stop and an option, and send it for approval, but cannot approve it', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+
+    listingPage($tenant, $staff, ['type' => ItemType::Tour->value])
+        ->set(['name' => 'Hokkaido Winter Tour', 'max_adults' => '20', 'max_kids' => '0', 'meeting_point' => 'NAIA Terminal 3', 'departs_on' => '2026-12-01', 'returns_on' => '2026-12-06'])
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $tour = Item::query()->sole();
+
+    listingPage($tenant, $staff, ['listing' => $tour->id])
+        ->call('openStop')
+        ->set(['stop_location' => 'Sapporo', 'stop_country_code' => 'jp', 'stop_starts_on' => '2026-12-02', 'stop_ends_on' => '2026-12-04'])
+        ->call('saveStop')
+        ->assertHasNoErrors()
+        ->call('openOption')
+        ->set(['option_name' => 'Standard seat', 'option_price' => '49999.00'])
+        ->call('saveOption')
+        ->assertHasNoErrors()
+        ->call('submit');
+
+    expect([
+        $tour->fresh()?->item_status,
+        ItineraryStop::query()->sole()->only(['location', 'country_code']),
+        Option::query()->sole()->only(['availability_mode', 'price_minor']),
+    ])->toBe([ItemStatus::Pending, ['location' => 'Sapporo', 'country_code' => 'JP'], ['availability_mode' => AvailabilityMode::Capacity, 'price_minor' => 4999900]])
+        ->and(fn () => app(ListingApprovalAction::class)->approve($staff, $tour))->toThrow(AuthorizationException::class);
+});
+
+test('a stop outside the tour\'s dates is refused, under the stop form\'s own field', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => draftTour());
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('openStop')
+        ->set(['stop_location' => 'Sapporo', 'stop_starts_on' => '2026-11-30'])
+        ->call('saveStop')
+        ->assertHasErrors(['stop_starts_on' => 'Keep the stop within the tour, Dec 1, 2026 to Dec 6, 2026.']);
+});
+
+test('a tour cannot sell by the night, and a price must be a plain amount', function (array $input, string $field, string $message) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => draftTour());
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('openOption')
+        ->set(['option_name' => 'Standard seat', 'option_price' => '499.00', ...$input])
+        ->call('saveOption')
+        ->assertHasErrors([$field => $message]);
+
+    expect(Option::query()->count())->toBe(0);
+})->with([
+    'by the night' => [['option_availability_mode' => AvailabilityMode::Nightly->value, 'option_min_nights' => '1'], 'option_availability_mode', 'Only a hotel sells by the night.'],
+    'with a comma' => [['option_price' => '1,000'], 'option_price', 'Enter the price as a number with at most two decimal places, without commas.'],
+]);
+
+test('an image is added to the gallery and featured', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => draftTour());
+
+    $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->set('upload', UploadedFile::fake()->image('sapporo.jpg', 800, 600))
+        ->assertHasNoErrors();
+
+    $media = Media::query()->sole();
+    $page->call('feature', $media->id);
+
+    expect($media->fresh()?->featured_for_item_id)->toBe($tour->id);
+});
+
+test('a listing waiting for approval cannot be changed from its page', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $pending = withinTenant($tenant, fn (): Item => Item::factory()->pending()->create(['name' => 'Before']));
+    withinTenant($tenant, fn () => TourProfile::factory()->for($pending)->create());
+
+    listingPage($tenant, User::factory()->role(Role::Manager)->for($tenant)->create(), ['listing' => $pending->id])
+        ->assertSee('This listing is pending approval, so it cannot be changed.')
+        ->set('name', 'After')
+        ->call('save')
+        ->assertForbidden();
+
+    expect($pending->fresh()?->name)->toBe('Before');
+});
+
+test('without Catalog in its plan an agency cannot start a listing', function () {
+    $tenant = tenantOnDomain(tier: null);
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['type' => ItemType::Tour->value])
+        ->assertForbidden();
+});

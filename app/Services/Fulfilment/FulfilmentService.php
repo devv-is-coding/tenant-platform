@@ -123,6 +123,37 @@ class FulfilmentService
     }
 
     /**
+     * Check the guest in by hand at the desk (TS-4), as a scan of their
+     * booking code would: for a guest without the app, or an agency without
+     * QR check-in. Once per booking, and not before its first day.
+     *
+     * @throws ValidationException for a booking that is not approved, already checked in or finished, or not yet started
+     */
+    public function checkInByHand(Booking $booking, User $staff): CheckIn
+    {
+        return DB::transaction(function () use ($booking, $staff): CheckIn {
+            $locked = Booking::query()->whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            $this->ensureCanCheckIn($locked);
+
+            if ($locked->fulfilment_status !== FulfilmentStatus::NotStarted || $locked->checkIns()->whereNull('itinerary_stop_id')->exists()) {
+                throw ValidationException::withMessages(['booking' => __(':reference is already checked in.', ['reference' => $locked->reference])]);
+            }
+
+            $this->ensureStarted($locked);
+
+            $checkIn = $locked->checkIns()->create([
+                'customer_id' => $locked->customer_id,
+                'checked_in_at' => now(),
+                'recorded_by' => $staff->id,
+            ]);
+
+            $this->recordCheckIn($locked, $checkIn, __(':reference checked in at the desk.', ['reference' => $locked->reference]));
+
+            return $checkIn;
+        });
+    }
+
+    /**
      * Mark by hand that the guest was served, checked in by QR or not.
      *
      * @throws ValidationException for a booking that is not approved, already finished, or not yet started

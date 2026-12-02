@@ -10,6 +10,7 @@ use App\Enums\RefundStatus;
 use App\Enums\RestoreRequestStatus;
 use App\Models\AuditEvent;
 use App\Models\Booking;
+use App\Models\CheckIn;
 use App\Models\CustomerTransfer;
 use App\Models\Item;
 use App\Models\PlanChangeRequest;
@@ -146,12 +147,27 @@ class NavigationMenu
         // Every member of staff sees the bookings; the count is the decisions
         // waiting on those who take them.
         $bookings = $user->can('viewAny', Booking::class)
-            ? [$this->section(__('Bookings'), 'ticket', route('tenant.bookings'), 'tenant.bookings', $this->bookingsAwaitingDecision($user))]
+            ? [$this->section(__('Bookings'), 'ticket', route('tenant.bookings'), 'tenant.bookings*', $this->bookingsAwaitingDecision($user))]
+            : [];
+
+        $catalog = $user->can('viewAny', Item::class)
+            ? [$this->section(__('Catalog'), 'rectangle-stack', route('tenant.catalog'), 'tenant.catalog*')]
+            : [];
+
+        // QR check-in is a plan feature: without it the links stay hidden,
+        // and a booking is checked in by hand from its own page (TS-4).
+        $checkIn = $user->can('scan', CheckIn::class)
+            ? [$this->dropdown(__('Check-in'), 'qr-code', [$this->group(null, [
+                $this->link(__('Scan a booking'), __('Check a guest in from the code in their app.'), route('tenant.check-in'), 'qr-code', 'tenant.check-in'),
+                $this->link(__('Tour stop codes'), __('The code guests scan at each stop of a tour.'), route('tenant.check-in.stops'), 'map-pin', 'tenant.check-in.stops'),
+            ])])]
             : [];
 
         return [
             $this->section(__('Dashboard'), 'squares-2x2', route('tenant.dashboard'), 'tenant.dashboard'),
             ...$bookings,
+            ...$catalog,
+            ...$checkIn,
             ...($approvals === [] ? [] : [$this->dropdown(__('Approvals'), 'check-badge', [$this->group(null, $approvals)], count: $this->waitingDecisionCount($user))]),
             ...($groups === [] ? [] : [$this->dropdown(__('Agency'), 'building-office', $groups)]),
         ];
