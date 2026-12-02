@@ -95,3 +95,19 @@ test('a listing is changed only while it is a draft or was rejected', function (
     'an approved one' => ['approved', false],
     'a published one' => ['published', false],
 ]);
+
+test('placing a tour\'s stops on the map needs Itinerary map, works on a published tour, and only on tours', function () {
+    $basic = tenantOnDomain(tier: PlanTier::Basic);
+    $advanced = tenantOnDomain(tier: PlanTier::Advanced);
+    $staffOnBasic = User::factory()->role(Role::Staff)->for($basic)->create();
+    $staffOnAdvanced = User::factory()->role(Role::Staff)->for($advanced)->create();
+
+    $onBasic = withinTenant($basic, fn (): Response => Gate::forUser($staffOnBasic)->inspect('mapStops', Item::factory()->published()->create()));
+    [$publishedTour, $visa] = withinTenant($advanced, fn (): array => [
+        Gate::forUser($staffOnAdvanced)->allows('mapStops', Item::factory()->published()->create()),
+        Gate::forUser($staffOnAdvanced)->allows('mapStops', Item::factory()->visa()->create()),
+    ]);
+
+    expect($onBasic->message())->toBe('Itinerary map is available on Advanced.')
+        ->and([$publishedTour, $visa])->toBe([true, false]);
+});

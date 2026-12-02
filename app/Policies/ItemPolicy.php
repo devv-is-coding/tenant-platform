@@ -15,10 +15,12 @@ use App\Models\User;
  *
  * A listing is edited only while it is a draft or was rejected
  * (ItemStatus::isEditable()), so nothing reaches customers unapproved; its
- * stops, options and gallery follow the listing.
+ * stops, options and gallery follow the listing. Placing its stops on the
+ * map (TS-3) is not a sales term, so it works whatever the status.
  *
- * Every step needs Catalog, and AgencyPolicy refuses them all while the
- * agency is read-only. Reading the catalog is never gated.
+ * Every step needs Catalog, except the map, which needs ItineraryMap; and
+ * AgencyPolicy refuses them all while the agency is read-only. Reading the
+ * catalog is never gated.
  */
 class ItemPolicy extends AgencyPolicy
 {
@@ -28,6 +30,14 @@ class ItemPolicy extends AgencyPolicy
     protected function feature(): ?PlanFeature
     {
         return PlanFeature::Catalog;
+    }
+
+    /**
+     * Get the plan feature one ability needs: the map needs ItineraryMap.
+     */
+    protected function featureFor(string $ability): ?PlanFeature
+    {
+        return $ability === 'mapStops' ? PlanFeature::ItineraryMap : $this->feature();
     }
 
     /**
@@ -72,6 +82,14 @@ class ItemPolicy extends AgencyPolicy
     public function update(User $user, Item $item): bool
     {
         return $this->isStaffOfCurrentAgency($user) && $item->item_status->isEditable();
+    }
+
+    /**
+     * Determine whether the user can place a tour's stops on the map.
+     */
+    public function mapStops(User $user, Item $item): bool
+    {
+        return $this->isStaffOfCurrentAgency($user) && $item->item_type->allowsItinerary();
     }
 
     /**

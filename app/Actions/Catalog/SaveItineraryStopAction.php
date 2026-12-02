@@ -14,11 +14,14 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator as ValidatorInstance;
 
 /**
- * A tour's stops, in route order: where it goes and when (TS-1).
+ * A tour's stops, in route order: where it goes and when (TS-1), and where
+ * each stop is on the map (TS-3, defect 11: the legacy had coordinate
+ * columns and never filled one).
  *
  * The stops follow their listing: added, changed and removed only while it
  * is a draft or was rejected, and each stay inside the tour's own dates.
- * Each change is recorded against the tour.
+ * Placing a stop on the map works whatever the listing's status, and needs
+ * ItineraryMap. Each change is recorded against the tour.
  */
 class SaveItineraryStopAction
 {
@@ -82,6 +85,41 @@ class SaveItineraryStopAction
         $stop->delete();
 
         $this->auditRecorder->recordTenantEvent(AuditAction::ItemUpdated, $actor, subject: $tour, description: __('Stop :location removed from :item.', ['location' => $stop->location, 'item' => $tour->name]));
+    }
+
+    /**
+     * Put a stop on the map, or take it off with no coordinates.
+     *
+     * @param  array<string, mixed>  $input  `latitude` and `longitude`, both or neither
+     *
+     * @throws ValidationException for a coordinate off the globe, or only one of the two
+     */
+    public function placeOnMap(User $actor, ItineraryStop $stop, array $input): ItineraryStop
+    {
+        $tour = $this->tourOf($stop);
+        Gate::forUser($actor)->authorize('mapStops', $tour);
+
+        $validated = Validator::make($input, [
+            'latitude' => ['nullable', 'required_with:longitude', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'required_with:latitude', 'numeric', 'between:-180,180'],
+        ], [
+            'latitude.between' => __('The latitude must be between -90 and 90.'),
+            'longitude.between' => __('The longitude must be between -180 and 180.'),
+        ])->validate();
+
+        $latitude = $validated['latitude'] ?? null;
+        $longitude = $validated['longitude'] ?? null;
+
+        $stop->forceFill([
+            'latitude' => $latitude === null || $latitude === '' ? null : round((float) $latitude, 6),
+            'longitude' => $longitude === null || $longitude === '' ? null : round((float) $longitude, 6),
+        ])->save();
+
+        $this->auditRecorder->recordTenantEvent(AuditAction::ItemUpdated, $actor, subject: $tour, description: $stop->latitude === null
+            ? __('Stop :location on :item taken off the map.', ['location' => $stop->location, 'item' => $tour->name])
+            : __('Stop :location on :item placed on the map.', ['location' => $stop->location, 'item' => $tour->name]));
+
+        return $stop;
     }
 
     /**

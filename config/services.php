@@ -14,25 +14,21 @@ return [
     |
     */
 
-    'postmark' => [
-        'key' => env('POSTMARK_API_KEY'),
-    ],
-
-    'resend' => [
-        'key' => env('RESEND_API_KEY'),
-    ],
-
     'ses' => [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
-    'slack' => [
-        'notifications' => [
-            'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
-            'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
-        ],
+    /*
+    | OpenStreetMap's geocoder, for placing a tour's stops on the staff map
+    | (TS-3). No key: its usage policy asks for a real User-Agent and at most
+    | one request a second, which NominatimGeocoder keeps to, caching every
+    | answer.
+    */
+    'nominatim' => [
+        'url' => 'https://nominatim.openstreetmap.org/search',
+        'user_agent' => 'TenantPlatform/1.0 (staff itinerary map)',
     ],
 
 ];

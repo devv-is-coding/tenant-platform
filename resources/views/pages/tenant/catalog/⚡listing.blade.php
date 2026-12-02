@@ -501,6 +501,12 @@ new #[Title('Listing')] class extends Component {
 
         @if ($this->listing)
             <div class="flex flex-wrap gap-2">
+                @if ($this->itemType->allowsItinerary())
+                    @feature(PlanFeature::ItineraryMap)
+                        <flux:button icon="map" :href="route('tenant.catalog.map', $this->listing->id)" wire:navigate>{{ __('Map') }}</flux:button>
+                    @endfeature
+                @endif
+
                 @if ($this->listing->item_status->isEditable())
                     @can('submit', $this->listing)
                         <flux:button variant="primary" icon="paper-airplane" wire:click="submit" wire:confirm="{{ __('Send this listing for approval? It cannot be changed while it waits.') }}">{{ __('Send for approval') }}</flux:button>
@@ -751,7 +757,7 @@ new #[Title('Listing')] class extends Component {
             <form wire:submit="saveStop" class="space-y-6">
                 <div>
                     <flux:heading size="lg">{{ $stop_id ? __('Change this stop') : __('Add a stop') }}</flux:heading>
-                    <flux:text class="mt-2">{{ __('Where the tour goes, and when.') }}</flux:text>
+                    <flux:text class="mt-2">{{ __('Where the tour goes, and when. Place it on the map from the Map page.') }}</flux:text>
                 </div>
 
                 <flux:input wire:model="stop_location" :label="__('Place')" :placeholder="__('Tokyo')" required />
