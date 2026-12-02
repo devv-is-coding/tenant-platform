@@ -56,6 +56,10 @@
     @if ($trailing)
         {{ $trailing }}
     @else
+        @if (tenancy()->initialized && auth()->user()?->can('viewAgencyDashboard', tenant()))
+            <livewire:notification-bell />
+        @endif
+
         <x-desktop-user-menu :show-settings="! tenancy()->initialized" />
     @endif
 </flux:header>
