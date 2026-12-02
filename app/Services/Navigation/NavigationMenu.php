@@ -13,6 +13,7 @@ use App\Models\Item;
 use App\Models\PlanChangeRequest;
 use App\Models\Refund;
 use App\Models\RestoreRequest;
+use App\Models\Review;
 use App\Models\Settings;
 use App\Models\Tenant;
 use App\Models\User;
@@ -181,6 +182,16 @@ class NavigationMenu
                 route('tenant.refunds'),
                 'receipt-refund',
                 'tenant.refunds',
+            );
+        }
+
+        if ($user->can('viewAny', Review::class)) {
+            $links[] = $this->link(
+                __('Reviews'),
+                __('What customers wrote: hide a review, or feature one.'),
+                route('tenant.reviews'),
+                'star',
+                'tenant.reviews',
             );
         }
 

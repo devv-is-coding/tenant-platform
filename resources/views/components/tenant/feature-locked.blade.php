@@ -1,4 +1,4 @@
-@props(['feature'])
+@props(['feature', 'heading' => null])
 
 @php
     $requiredTier = app(\App\Services\Plans\PlanFeatureMatrix::class)->minimumTierFor($feature);
@@ -13,10 +13,11 @@
         @feature(PlanFeature::Reviews) …buttons… @else <x-tenant.feature-locked :feature="PlanFeature::Reviews" /> @endfeature
 
     The policy refuses the writes regardless (AgencyPolicy); this only explains.
+    Pass a `heading` when some writes stay open without the feature.
 --}}
 <flux:callout icon="sparkles" {{ $attributes }}>
     <flux:callout.heading class="flex flex-wrap items-center gap-2">
-        {{ __('You can view these records, but not add or change them.') }}
+        {{ $heading ?? __('You can view these records, but not add or change them.') }}
         <flux:badge size="sm" :color="$requiredTier->color()">{{ __('Available on :tier', ['tier' => $requiredTier->label()]) }}</flux:badge>
     </flux:callout.heading>
 

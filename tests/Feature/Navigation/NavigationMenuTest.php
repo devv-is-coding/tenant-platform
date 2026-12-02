@@ -159,7 +159,7 @@ test('inside an agency, its managers and admin get the approvals, with how many 
     $approvals = collect(navigationFor(User::factory()->role($role)->for($tenant)->create(), tenantContext: true))->firstWhere('label', 'Approvals');
 
     expect($approvals === null ? null : [navigationHrefs([$approvals]), $approvals['count']])
-        ->toBe($decides ? [[route('tenant.listing-approvals'), route('tenant.refunds')], 3] : null);
+        ->toBe($decides ? [[route('tenant.listing-approvals'), route('tenant.refunds'), route('tenant.reviews')], 3] : null);
 })->with([
     'admin' => [Role::Admin, true],
     'manager' => [Role::Manager, true],
