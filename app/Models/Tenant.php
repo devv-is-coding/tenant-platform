@@ -155,6 +155,17 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     }
 
     /**
+     * Get the requests of the agency's customers to move to another agency,
+     * which this agency decides.
+     *
+     * @return HasMany<CustomerTransfer, $this>
+     */
+    public function customerTransfersOut(): HasMany
+    {
+        return $this->hasMany(CustomerTransfer::class, 'from_tenant_id');
+    }
+
+    /**
      * Get every subscription the agency has held, live or ended.
      *
      * @return HasMany<Subscription, $this>

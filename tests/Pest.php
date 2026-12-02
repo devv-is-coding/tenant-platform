@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Enums\TenantStatus;
 use App\Models\Booking;
 use App\Models\BookingLine;
+use App\Models\CustomerTransfer;
 use App\Models\InventoryBatch;
 use App\Models\Item;
 use App\Models\ItineraryStop;
@@ -144,8 +145,10 @@ function cleanUpTenancy(): void
     // an SQLite database file that is still open.
     tenancy()->end();
 
-    // A tenant with users, billing history, a restore or plan request cannot be
-    // deleted (RESTRICT), so clear those first. Payments reference invoices.
+    // A tenant with users, billing history, a restore, plan or transfer request
+    // cannot be deleted (RESTRICT), so clear those first. Payments reference
+    // invoices.
+    CustomerTransfer::withTrashed()->forceDelete();
     SubscriptionPayment::withTrashed()->forceDelete();
     SubscriptionInvoice::withTrashed()->forceDelete();
     Subscription::withTrashed()->forceDelete();

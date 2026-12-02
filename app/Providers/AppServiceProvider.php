@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\PlanFeature;
 use App\Models\Booking;
+use App\Models\CustomerTransfer;
 use App\Models\Item;
 use App\Models\Media;
 use App\Models\Passkey;
@@ -107,6 +108,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Relation::enforceMorphMap([
             'booking' => Booking::class,
+            'customer_transfer' => CustomerTransfer::class,
             'item' => Item::class,
             'media' => Media::class,
             'payment' => Payment::class,

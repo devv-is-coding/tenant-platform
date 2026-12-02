@@ -47,6 +47,10 @@ enum AuditAction: string
     case TenantRestored = 'tenant.restored';
     case TenantAdminAssigned = 'tenant.admin_assigned';
     case TenantAdminRevoked = 'tenant.admin_revoked';
+    case TenantCustomerReleased = 'tenant.customer_released';
+
+    case CustomerTransferReleased = 'customer.transfer_released';
+    case CustomerTransferDeclined = 'customer.transfer_declined';
 
     case SubscriptionCreated = 'subscription.created';
     case SubscriptionPlanChanged = 'subscription.plan_changed';

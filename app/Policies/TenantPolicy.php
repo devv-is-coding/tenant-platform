@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\Role;
+use App\Enums\TenantStatus;
 use App\Models\Tenant;
 use App\Models\User;
 
@@ -68,6 +69,16 @@ class TenantPolicy
     }
 
     /**
+     * Determine whether the user can release a closed agency's customer to the
+     * agency they asked to move to. A closed agency keeps its customers, but
+     * has nobody left to release them (SA-12).
+     */
+    public function releaseCustomers(User $user, Tenant $tenant): bool
+    {
+        return $user->isSuperAdmin() && ! $tenant->trashed() && $tenant->status === TenantStatus::Closed;
+    }
+
+    /**
      * Determine whether the user can delete an agency, with its users, domains
      * and billing records.
      */
@@ -124,6 +135,15 @@ class TenantPolicy
      * (RestoreRequestPolicy::create). In any status and on any plan.
      */
     public function viewAgencyRestoreRequests(User $user, Tenant $tenant): bool
+    {
+        return $this->isStaffOf($user, $tenant) && $user->role === Role::Admin;
+    }
+
+    /**
+     * Determine whether the user hears the platform's notices to the agency,
+     * such as a plan change decided: its Admin, who deals with the platform.
+     */
+    public function viewPlatformNotices(User $user, Tenant $tenant): bool
     {
         return $this->isStaffOf($user, $tenant) && $user->role === Role::Admin;
     }
