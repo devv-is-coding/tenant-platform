@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Catalog\DeleteListingAction;
 use App\Actions\Catalog\ListingApprovalAction;
 use App\Actions\Catalog\SaveItineraryStopAction;
 use App\Actions\Catalog\SaveListingAction;
@@ -38,10 +39,11 @@ use Livewire\WithFileUploads;
 |
 | Everything is changed only while the listing is a draft or was rejected
 | (ItemPolicy::update); the actions check again and record each change.
-| Each action authorizes again, because Livewire's update requests do not
-| re-run the route's middleware. The stop and option forms prefix their
-| fields, so their errors do not land on the listing's own name and
-| description.
+| Any member of staff deletes it whatever its status (CP-5), after a
+| confirmation, and is taken back to the catalog. Each action authorizes
+| again, because Livewire's update requests do not re-run the route's
+| middleware. The stop and option forms prefix their fields, so their
+| errors do not land on the listing's own name and description.
 */
 new #[Title('Listing')] class extends Component {
     use RecordsAuditEvents, WithFileUploads;
@@ -187,6 +189,18 @@ new #[Title('Listing')] class extends Component {
             ItemStatus::Approved => __(':item is approved. Put it on sale from Listing approvals.', ['item' => $item->name]),
             default => __(':item was sent for approval.', ['item' => $item->name]),
         });
+    }
+
+    /**
+     * Delete the listing, then go back to the catalog.
+     */
+    public function deleteListing(DeleteListingAction $deleteListing): void
+    {
+        $item = $this->current();
+        $deleteListing->handle(Auth::user(), $item);
+
+        Flux::toast(variant: 'success', text: __(':item deleted.', ['item' => $item->name]));
+        $this->redirectRoute('tenant.catalog', navigate: true);
     }
 
     /**
@@ -508,6 +522,10 @@ new #[Title('Listing')] class extends Component {
                         <flux:button icon="map" :href="route('tenant.catalog.map', $this->listing->id)" wire:navigate>{{ __('Map') }}</flux:button>
                     @endfeature
                 @endif
+
+                @can('delete', $this->listing)
+                    <flux:button variant="ghost" icon="trash" wire:click="deleteListing" wire:confirm="{{ __('Delete this listing? It leaves the catalog and can no longer be booked; bookings already made on it stand.') }}">{{ __('Delete') }}</flux:button>
+                @endcan
 
                 @if ($this->listing->item_status->isEditable())
                     @can('submit', $this->listing)

@@ -1,11 +1,13 @@
 <?php
 
 use App\Actions\Catalog\ListingApprovalAction;
+use App\Enums\AuditAction;
 use App\Enums\AvailabilityMode;
 use App\Enums\ItemStatus;
 use App\Enums\ItemType;
 use App\Enums\PlanTier;
 use App\Enums\Role;
+use App\Models\AuditEvent;
 use App\Models\Item;
 use App\Models\ItineraryStop;
 use App\Models\Media;
@@ -168,4 +170,25 @@ test('without Catalog in its plan an agency cannot start a listing', function ()
 
     listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['type' => ItemType::Tour->value])
         ->assertForbidden();
+});
+
+test('staff delete a published listing from its page: it leaves the catalog, and the delete is audited', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $tour = withinTenant($tenant, function (): Item {
+        $tour = draftTour();
+        $tour->forceFill(['item_status' => ItemStatus::Published])->save();
+
+        return $tour;
+    });
+
+    listingPage($tenant, $staff, ['listing' => $tour->id])
+        ->assertSee('Delete')
+        ->call('deleteListing')
+        ->assertRedirect(route('tenant.catalog'));
+
+    $deleted = Item::withTrashed()->findOrFail($tour->id);
+
+    expect([$deleted->trashed(), $deleted->deleted_by, AuditEvent::query()->where('action', AuditAction::ItemDeleted)->sole()->actor_id])
+        ->toBe([true, $staff->id, $staff->id]);
 });
