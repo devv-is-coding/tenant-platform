@@ -175,16 +175,18 @@ new #[Title('Listing')] class extends Component {
 
     /**
      * Send the listing for approval, or publish it when the agency asks for
-     * none.
+     * none. A manager's own listing is approved as it is sent.
      */
     public function submit(ListingApprovalAction $workflow): void
     {
         $item = $workflow->submit(Auth::user(), $this->current());
 
         unset($this->listing);
-        Flux::toast(variant: 'success', text: $item->item_status === ItemStatus::Published
-            ? __(':item is on sale.', ['item' => $item->name])
-            : __(':item was sent for approval.', ['item' => $item->name]));
+        Flux::toast(variant: 'success', text: match ($item->item_status) {
+            ItemStatus::Published => __(':item is on sale.', ['item' => $item->name]),
+            ItemStatus::Approved => __(':item is approved. Put it on sale from Listing approvals.', ['item' => $item->name]),
+            default => __(':item was sent for approval.', ['item' => $item->name]),
+        });
     }
 
     /**

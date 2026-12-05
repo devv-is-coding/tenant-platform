@@ -71,6 +71,76 @@ class AvailabilityService
     }
 
     /**
+     * Find the nights a change to the option's stock would leave short: fewer
+     * units than bookings already hold there, or fewer than none (CP-1, the
+     * capstone's "must not make available_slots go negative"). The change
+     * covers its effective dates, both included, an open end unbounded, as a
+     * batch's does. Only a reduction can leave a night short.
+     *
+     * Capacity is a step that moves only where a batch starts or ends, and held
+     * units sit on their own nights, so checking those nights, the range's own
+     * ends and a night before every batch boundary covers every night.
+     *
+     * @return list<array{night: CarbonImmutable, held: int, left: int}>
+     */
+    public function shortfallsAfter(Option $option, int $change, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null): array
+    {
+        if ($change >= 0) {
+            return [];
+        }
+
+        $batches = $this->batchesOf($option);
+
+        $heldByNight = $this->heldUnits($option)
+            ->when($from, fn (Builder $query, CarbonImmutable $from): Builder => $query->where('occupied_on', '>=', $from->toDateString()))
+            ->when($to, fn (Builder $query, CarbonImmutable $to): Builder => $query->where('occupied_on', '<=', $to->toDateString()))
+            ->groupBy('occupied_on')
+            ->selectRaw('occupied_on, count(*) as held')
+            ->pluck('held', 'occupied_on')
+            ->mapWithKeys(fn (mixed $held, string $night): array => [substr($night, 0, 10) => (int) $held])
+            ->all();
+
+        $calculator = new AvailabilityCalculator($batches, $heldByNight);
+
+        $boundaries = array_map(fn (string $night): CarbonImmutable => CarbonImmutable::parse($night), array_keys($heldByNight));
+
+        foreach ($batches as $batch) {
+            if ($batch['effective_from'] !== null) {
+                $boundaries[] = $batch['effective_from'];
+            }
+
+            if ($batch['effective_to'] !== null) {
+                $boundaries[] = $batch['effective_to']->addDay();
+            }
+        }
+
+        $earliest = collect([...$boundaries, CarbonImmutable::today()])->sortBy(fn (CarbonImmutable $night): string => $night->toDateString())->firstOrFail();
+        $nights = [...$boundaries, $from ?? $earliest->subDay()];
+
+        if ($to !== null) {
+            $nights[] = $to;
+        }
+
+        $covered = collect($nights)
+            ->filter(fn (CarbonImmutable $night): bool => ($from === null || $night->greaterThanOrEqualTo($from)) && ($to === null || $night->lessThanOrEqualTo($to)))
+            ->unique(fn (CarbonImmutable $night): string => $night->toDateString())
+            ->sortBy(fn (CarbonImmutable $night): string => $night->toDateString());
+
+        $shortfalls = [];
+
+        foreach ($covered as $night) {
+            $left = $calculator->capacityOn($night) + $change;
+            $held = $calculator->heldOn($night);
+
+            if ($left < $held) {
+                $shortfalls[] = ['night' => $night, 'held' => $held, 'left' => $left];
+            }
+        }
+
+        return $shortfalls;
+    }
+
+    /**
      * Refuse a booking of the option that the ledger cannot cover, or a stay
      * outside the option's shortest and longest.
      *
@@ -125,14 +195,7 @@ class AvailabilityService
      */
     private function calculatorFor(Option $option, DateRange $range): AvailabilityCalculator
     {
-        $batches = array_values($option->inventoryBatches()
-            ->get(['quantity', 'effective_from', 'effective_to'])
-            ->map(fn (InventoryBatch $batch): array => [
-                'quantity' => $batch->quantity,
-                'effective_from' => $batch->effective_from?->toImmutable()->startOfDay(),
-                'effective_to' => $batch->effective_to?->toImmutable()->startOfDay(),
-            ])
-            ->all());
+        $batches = $this->batchesOf($option);
 
         $heldByNight = $this->heldUnits($option)
             ->where('occupied_on', '>=', $range->startsOn->toDateString())
@@ -144,6 +207,23 @@ class AvailabilityService
             ->all();
 
         return new AvailabilityCalculator($batches, $heldByNight);
+    }
+
+    /**
+     * The option's live batches, as the calculator takes them.
+     *
+     * @return list<array{quantity: int, effective_from: CarbonImmutable|null, effective_to: CarbonImmutable|null}>
+     */
+    private function batchesOf(Option $option): array
+    {
+        return array_values($option->inventoryBatches()
+            ->get(['quantity', 'effective_from', 'effective_to'])
+            ->map(fn (InventoryBatch $batch): array => [
+                'quantity' => $batch->quantity,
+                'effective_from' => $batch->effective_from?->toImmutable()->startOfDay(),
+                'effective_to' => $batch->effective_to?->toImmutable()->startOfDay(),
+            ])
+            ->all());
     }
 
     /**

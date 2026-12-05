@@ -2,6 +2,7 @@
 
 namespace App\Listeners;
 
+use App\Enums\BookingApprovalStatus;
 use App\Enums\ItemStatus;
 use App\Enums\NotificationType;
 use App\Enums\Role;
@@ -39,9 +40,23 @@ use Illuminate\Database\Eloquent\Model;
  */
 class WriteNotifications
 {
+    /**
+     * A booking the customer made waits for a decider, so both hear of it. One
+     * staff made at the desk is approved already (CP-2): the guest is told it
+     * is confirmed, and nobody is asked to decide it.
+     */
     public function handleBookingCreated(BookingCreated $event): void
     {
         $booking = $event->booking;
+
+        if ($booking->approval_status === BookingApprovalStatus::Approved) {
+            $this->notify([$booking->customer_id], NotificationType::BookingCreated, __('A booking :reference for :total was made for you at the desk, and is confirmed. You can pay what is owed now.', [
+                'reference' => $booking->reference,
+                'total' => $booking->total->format(),
+            ]), $booking);
+
+            return;
+        }
 
         $this->notify([$booking->customer_id], NotificationType::BookingCreated, __('We have your booking :reference for :total, and will let you know once it is confirmed.', [
             'reference' => $booking->reference,

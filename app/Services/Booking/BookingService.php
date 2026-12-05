@@ -79,14 +79,48 @@ class BookingService
      */
     public function create(BookingDraft $draft): Booking
     {
+        return $this->book($draft, approvedBy: null);
+    }
+
+    /**
+     * Book the draft at the desk for a walk-in guest (CP-2, the capstone's
+     * `create_invoice_as_staff`): the member of staff who makes it vouches
+     * for the guest, so it is **approved at once**, by them, and never
+     * expires. Its units are held like any booking's, and the ledger must
+     * cover it the same way. The guest is told it is confirmed; no manager
+     * is asked to decide it.
+     *
+     * @throws InvalidArgumentException for a draft not made by this agency's staff, or as create() does
+     * @throws ModelNotFoundException for an option this agency does not have
+     * @throws OptionUnavailableException when the ledger cannot cover a line
+     */
+    public function createAtDesk(BookingDraft $draft): Booking
+    {
+        $staff = $draft->createdBy;
+
+        if ($staff === null || ! in_array($staff->role, Role::tenantRoles(), true) || $staff->tenant_id !== tenant()?->getTenantKey() || ! $staff->is_active) {
+            throw new InvalidArgumentException('A desk booking is made by an active member of this agency\'s staff.');
+        }
+
+        return $this->book($draft, approvedBy: $staff);
+    }
+
+    /**
+     * Write the booking, approved by the given member of staff or waiting
+     * for a manager, retrying a unit collision as create() describes.
+     *
+     * @throws InvalidArgumentException|ModelNotFoundException|OptionUnavailableException
+     */
+    private function book(BookingDraft $draft, ?User $approvedBy): Booking
+    {
         $this->ensureIsAgencyCustomer($draft->customer);
 
         for ($attempt = 1; ; $attempt++) {
             $allocating = null;
 
             try {
-                return DB::transaction(function () use ($draft, &$allocating): Booking {
-                    return $this->write($draft, $allocating);
+                return DB::transaction(function () use ($draft, $approvedBy, &$allocating): Booking {
+                    return $this->write($draft, $approvedBy, $allocating);
                 }, attempts: self::MAX_ATTEMPTS);
             } catch (UniqueConstraintViolationException $collision) {
                 // Only a unit collision is retried; any other unique key is a bug to see.
@@ -268,7 +302,7 @@ class BookingService
      *
      * @throws InvalidArgumentException|ModelNotFoundException|OptionUnavailableException
      */
-    private function write(BookingDraft $draft, ?array &$allocating): Booking
+    private function write(BookingDraft $draft, ?User $approvedBy, ?array &$allocating): Booking
     {
         $optionIds = array_values(array_unique(array_map(fn (BookingDraftLine $line): int => $line->optionId, $draft->lines)));
         sort($optionIds);
@@ -291,9 +325,17 @@ class BookingService
             'subtotal' => $subtotal,
             'discount' => Money::zero($currency),
             'total' => $subtotal,
-            'expires_at' => now()->addMinutes(Settings::current()->booking_hold_minutes),
+            'expires_at' => $approvedBy === null ? now()->addMinutes(Settings::current()->booking_hold_minutes) : null,
             'created_by' => ($draft->createdBy ?? $draft->customer)->id,
         ]);
+
+        if ($approvedBy !== null) {
+            $booking->forceFill([
+                'approval_status' => BookingApprovalStatus::Approved,
+                'approved_at' => now(),
+                'approved_by' => $approvedBy->id,
+            ])->save();
+        }
 
         foreach ($lines as $line) {
             $bookingLine = $booking->lines()->create($line['attributes']);
@@ -305,10 +347,9 @@ class BookingService
             }
         }
 
-        $this->recordAuditEvent(AuditAction::BookingCreated, $booking, __(':reference booked for :customer.', [
-            'reference' => $booking->reference,
-            'customer' => $booking->customer_name,
-        ]));
+        $this->recordAuditEvent(AuditAction::BookingCreated, $booking, $approvedBy === null
+            ? __(':reference booked for :customer.', ['reference' => $booking->reference, 'customer' => $booking->customer_name])
+            : __(':reference booked at the desk for :customer and approved at once.', ['reference' => $booking->reference, 'customer' => $booking->customer_name]));
 
         BookingCreated::dispatch($booking);
 

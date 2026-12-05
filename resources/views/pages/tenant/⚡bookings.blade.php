@@ -250,9 +250,15 @@ new #[Title('Bookings')] class extends Component {
 }; ?>
 
 <div class="flex flex-col gap-6">
-    <div>
-        <flux:heading size="xl" level="1">{{ __('Bookings') }}</flux:heading>
-        <flux:text class="mt-1">{{ __('Every booking customers made with the agency. A new booking holds its units until it is approved, or until its hold runs out.') }}</flux:text>
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <flux:heading size="xl" level="1">{{ __('Bookings') }}</flux:heading>
+            <flux:text class="mt-1">{{ __('Every booking customers made with the agency. A new booking holds its units until it is approved, or until its hold runs out.') }}</flux:text>
+        </div>
+
+        @can('createAtDesk', Booking::class)
+            <flux:button variant="primary" icon="plus" :href="route('tenant.bookings.create')" wire:navigate>{{ __('Book for a walk-in guest') }}</flux:button>
+        @endcan
     </div>
 
     <x-tenant.read-only-notice :agency="$this->agency" />

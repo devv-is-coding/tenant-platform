@@ -17,6 +17,7 @@ use App\Models\Option;
 use App\Models\Settings;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Booking\BookingDraft;
 use App\Services\Booking\BookingDraftLine;
 use App\Services\Booking\BookingService;
 use App\ValueObjects\Money;
@@ -483,3 +484,41 @@ test('a hold that ran out unpaid cannot be approved', function () {
         expect($booking->fresh()?->approval_status)->toBe(BookingApprovalStatus::Pending);
     });
 });
+
+test('a desk booking is approved at once by the staff who made it, never expires, and holds its units like any booking', function () {
+    $tenant = tenantOnDomain();
+    $customer = User::factory()->role(Role::Customer)->for($tenant)->create();
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+
+    $booked = withinTenant($tenant, function () use ($customer, $staff): array {
+        $room = bookableRoom(2);
+
+        $booking = app(BookingService::class)->createAtDesk(new BookingDraft($customer, [new BookingDraftLine($room->id, stay: stay('2026-12-10', '2026-12-12'))], $staff));
+
+        return [
+            $booking->fresh()?->only(['approval_status', 'approved_by', 'created_by', 'expires_at']),
+            InventoryAllocation::query()->orderBy('occupied_on')->pluck('occupied_on')->map(fn ($night): string => substr((string) $night, 0, 10))->all(),
+            AuditEvent::query()->where('action', AuditAction::BookingCreated)->sole()->description,
+        ];
+    });
+
+    expect($booked[0])->toBe(['approval_status' => BookingApprovalStatus::Approved, 'approved_by' => $staff->id, 'created_by' => $staff->id, 'expires_at' => null]);
+    expect($booked[1])->toBe(['2026-12-10', '2026-12-11']);
+    expect($booked[2])->toEndWith('booked at the desk for '.$customer->full_name.' and approved at once.');
+});
+
+test('only an active member of the agency\'s staff can book at the desk', function (Closure $makeMaker) {
+    $tenant = tenantOnDomain();
+    $customer = User::factory()->role(Role::Customer)->for($tenant)->create();
+    $maker = $makeMaker($tenant, $customer);
+
+    $attempt = fn () => withinTenant($tenant, fn (): Booking => app(BookingService::class)->createAtDesk(new BookingDraft($customer, [new BookingDraftLine(seatOnTour()->id)], $maker)));
+
+    expect($attempt)->toThrow(InvalidArgumentException::class, 'A desk booking is made by an active member of this agency\'s staff.');
+    expect(withinTenant($tenant, fn (): int => Booking::query()->count()))->toBe(0);
+})->with([
+    'nobody' => [fn (): ?User => null],
+    'the customer themself' => [fn (Tenant $tenant, User $customer): User => $customer],
+    'another agency\'s staff' => [fn (): User => User::factory()->role(Role::Staff)->for(tenantOnDomain())->create()],
+    'staff who were deactivated' => [fn (Tenant $tenant): User => User::factory()->role(Role::Staff)->inactive()->for($tenant)->create()],
+]);

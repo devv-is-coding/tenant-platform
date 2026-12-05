@@ -14,7 +14,9 @@ use App\Models\Item;
 use App\Models\Notification;
 use App\Models\Refund;
 use App\Models\User;
+use App\Services\Booking\BookingDraft;
 use App\Services\Booking\BookingDraftLine;
+use App\Services\Booking\BookingService;
 use App\Services\Payment\RefundService;
 use App\ValueObjects\Money;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +64,19 @@ test('a new booking tells its customer, and the agency\'s active managers and ad
         [$customer->id, NotificationType::BookingCreated, "We have your booking {$booking->reference} for ₱499.00, and will let you know once it is confirmed.", 'booking', $booking->id],
         [$admin->id, NotificationType::BookingCreated, $forDeciders, 'booking', $booking->id],
         [$manager->id, NotificationType::BookingCreated, $forDeciders, 'booking', $booking->id],
+    ]);
+});
+
+test('a desk booking tells only its guest, that it is confirmed', function () {
+    $tenant = tenantOnDomain();
+    $customer = User::factory()->role(Role::Customer)->for($tenant)->create();
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    User::factory()->role(Role::Manager)->for($tenant)->create();
+
+    $booking = withinTenant($tenant, fn (): Booking => app(BookingService::class)->createAtDesk(new BookingDraft($customer, [new BookingDraftLine(seatOnTour()->id)], $staff)));
+
+    expect(withinTenant($tenant, fn (): array => notificationFeed()))->toBe([
+        [$customer->id, NotificationType::BookingCreated, "A booking {$booking->reference} for ₱499.00 was made for you at the desk, and is confirmed. You can pay what is owed now.", 'booking', $booking->id],
     ]);
 });
 
