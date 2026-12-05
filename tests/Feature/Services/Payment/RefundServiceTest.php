@@ -66,12 +66,15 @@ test('a refund cannot ask for more than was paid less what has gone back or is o
     $tenant = tenantOnDomain();
     $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
     $booking = withinTenant($tenant, fn (): Booking => Booking::factory()->create(['total' => Money::parse('599.00', 'PHP')]));
-    takeCash($tenant, $booking, '400.00', $manager);
+    takeCash($tenant, $booking, '599.00', $manager);
     refundInFull($tenant, $booking, '100.00', $manager);
-    withinTenant($tenant, fn (): Refund => app(RefundService::class)->request($booking, Money::parse('200.00', 'PHP'), 'Room downgrade.', $manager));
+    withinTenant($tenant, fn (): Refund => app(RefundService::class)->approve(
+        app(RefundService::class)->request($booking, Money::parse('200.00', 'PHP'), 'Room downgrade.', $manager),
+        $manager,
+    ));
 
-    expect(fn (): Refund => withinTenant($tenant, fn (): Refund => app(RefundService::class)->request($booking, Money::parse('100.01', 'PHP'), 'One more.', $manager)))
-        ->toThrow(ValidationException::class, 'The amount is more than the ₱100.00 that can still be refunded.');
+    expect(fn (): Refund => withinTenant($tenant, fn (): Refund => app(RefundService::class)->request($booking, Money::parse('299.01', 'PHP'), 'One more.', $manager)))
+        ->toThrow(ValidationException::class, 'The amount is more than the ₱299.00 that can still be refunded.');
 
     expect(withinTenant($tenant, fn (): int => Refund::query()->count()))->toBe(2);
 });
@@ -166,7 +169,7 @@ test('a rejected refund needs a reason, and leaves the money and the units as th
 test('a refund must say why, and only a requested refund can be decided, only an approved one processed', function () {
     $tenant = tenantOnDomain();
     $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
-    $booking = withinTenant($tenant, fn (): Booking => Booking::factory()->create());
+    $booking = withinTenant($tenant, fn (): Booking => Booking::factory()->create(['total' => Money::parse('100.00', 'PHP')]));
     takeCash($tenant, $booking, '100.00', $manager);
 
     $refunds = app(RefundService::class);
@@ -362,20 +365,32 @@ test('a refund Stripe cannot pay out can be recorded as handed back by hand', fu
         ->and(withinTenant($tenant, fn (): ?int => $booking->fresh()?->amount_refunded_minor))->toBe(5000);
 });
 
-test('approving one of two refunds still only asked for keeps the booking, as the other may be rejected', function () {
+test('a refund is asked only once the booking is paid in full', function () {
     $tenant = tenantOnDomain();
     $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
-    $booking = withinTenant($tenant, fn (): Booking => Booking::factory()->create(['total' => Money::parse('100.00', 'PHP')]));
+    $booking = withinTenant($tenant, fn (): Booking => Booking::factory()->create(['total' => Money::parse('599.00', 'PHP'), 'reference' => 'DUMA-2026-AAAAAA']));
+    takeCash($tenant, $booking, '400.00', $manager);
+
+    expect(fn (): Refund => withinTenant($tenant, fn (): Refund => app(RefundService::class)->request($booking, Money::parse('100.00', 'PHP'), 'Changed plans.', $manager)))
+        ->toThrow(ValidationException::class, 'A refund can be asked for once DUMA-2026-AAAAAA is paid in full. ₱199.00 is still owed.');
+
+    expect(withinTenant($tenant, fn (): int => Refund::query()->count()))->toBe(0);
+});
+
+test('one refund waits for a decision at a time; the next is asked once it is decided', function () {
+    $tenant = tenantOnDomain();
+    $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
+    $booking = withinTenant($tenant, fn (): Booking => Booking::factory()->create(['total' => Money::parse('100.00', 'PHP'), 'reference' => 'DUMA-2026-AAAAAA']));
     takeCash($tenant, $booking, '100.00', $manager);
-    [$first] = withinTenant($tenant, fn (): array => [
-        app(RefundService::class)->request($booking, Money::parse('50.00', 'PHP'), 'One night less.', $manager),
-        app(RefundService::class)->request($booking, Money::parse('50.00', 'PHP'), 'Another night less.', $manager),
-    ]);
+    $first = withinTenant($tenant, fn (): Refund => app(RefundService::class)->request($booking, Money::parse('50.00', 'PHP'), 'One night less.', $manager));
 
-    $approved = withinTenant($tenant, fn (): Refund => app(RefundService::class)->approve($first, $manager));
+    expect(fn (): Refund => withinTenant($tenant, fn (): Refund => app(RefundService::class)->request($booking, Money::parse('50.00', 'PHP'), 'Another night less.', $manager)))
+        ->toThrow(ValidationException::class, 'A refund on DUMA-2026-AAAAAA is already waiting for a decision. Ask again once it is decided.');
 
-    expect($approved->type)->toBe(RefundType::Partial)
-        ->and(withinTenant($tenant, fn (): ?BookingApprovalStatus => $booking->fresh()?->approval_status))->toBe(BookingApprovalStatus::Pending);
+    withinTenant($tenant, fn (): Refund => app(RefundService::class)->reject($first, $manager, 'Not refundable.'));
+    $next = withinTenant($tenant, fn (): Refund => app(RefundService::class)->request($booking, Money::parse('50.00', 'PHP'), 'Another night less.', $manager));
+
+    expect($next->status)->toBe(RefundStatus::Requested);
 });
 
 test('a card refund on a payment Stripe holds no reference for is paid out by hand', function () {

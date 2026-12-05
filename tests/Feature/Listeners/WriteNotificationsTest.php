@@ -106,16 +106,20 @@ test('defect 2: the money in a notification reads as money, never as float resid
         ->not->toContain('30.0099');
 });
 
-test('a refund request tells the agency\'s managers and admins why it is asked', function () {
+test('a refund request tells all the agency\'s active staff why it is asked, not only those who decide it', function () {
     $tenant = tenantOnDomain();
     $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    User::factory()->role(Role::Staff)->for($tenant)->create(['is_active' => false]);
     $booking = withinTenant($tenant, fn (): Booking => Booking::factory()->create(['total' => Money::parse('599.00', 'PHP'), 'reference' => 'DGTE-2026-0002']));
     takeCash($tenant, $booking, '599.00', $manager);
 
     withinTenant($tenant, fn (): Refund => app(RefundService::class)->request($booking, Money::parse('100.00', 'PHP'), 'Travelling companion hospitalised.', $manager));
 
-    expect(withinTenant($tenant, fn (): array => notificationsOf(NotificationType::RefundRequested)))
-        ->toBe([[$manager->id, '₱100.00 refund asked for on DGTE-2026-0002. Reason: Travelling companion hospitalised.']]);
+    expect(withinTenant($tenant, fn (): array => notificationsOf(NotificationType::RefundRequested)))->toBe([
+        [$manager->id, '₱100.00 refund asked for on DGTE-2026-0002. Reason: Travelling companion hospitalised.'],
+        [$staff->id, '₱100.00 refund asked for on DGTE-2026-0002. Reason: Travelling companion hospitalised.'],
+    ]);
 });
 
 test('each decision on a refund, and its payout, tells the customer', function (Closure $decide, NotificationType $type, string $message) {

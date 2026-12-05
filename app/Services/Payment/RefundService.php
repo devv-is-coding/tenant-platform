@@ -25,7 +25,9 @@ use Stripe\Exception\ApiErrorException;
  * A refund's whole life, ported from the legacy's negotiation, with as many
  * refunds per booking as it needs (defect 9): the customer asks with a reason,
  * a manager approves (all of it or less) or rejects with a reason, and only
- * then is it processed, by hand for cash and through Stripe for a card.
+ * then is it processed, by hand for cash and through Stripe for a card. A
+ * refund is asked only once the booking is paid in full, and one at a time:
+ * the next may be asked once the last is decided (CP-6, as in the capstone).
  *
  * **Never more back than came in.** Every step locks the booking's row and
  * checks against the ledger as it stands: what was paid, less what has been
@@ -59,7 +61,10 @@ class RefundService
      * Ask for money back on a booking, optionally naming the payment it
      * reverses (a card payment must be named to be refunded through Stripe).
      *
-     * @throws ValidationException for an amount, payment or reason the booking cannot take
+     * Only a booking paid in full, and one request at a time (CP-6, as in the
+     * capstone): another may be asked once the last is decided.
+     *
+     * @throws ValidationException for a booking not yet paid in full or already waiting on a request, or an amount, payment or reason it cannot take
      */
     public function request(Booking $booking, Money $amount, string $reason, User $requestedBy, ?Payment $payment = null): Refund
     {
@@ -71,6 +76,7 @@ class RefundService
 
         return DB::transaction(function () use ($booking, $amount, $reason, $requestedBy, $payment): Refund {
             $locked = $this->lock($booking);
+            $this->ensureMayBeAsked($locked);
             $this->ensureRefundable($locked, $amount->minor, $payment);
 
             $refund = $locked->refunds()->create([
@@ -394,6 +400,28 @@ class RefundService
         ], ['refund_id' => $refund->id, 'stripe_refund_id' => $refund->stripe_refund_id]);
 
         return $refund;
+    }
+
+    /**
+     * Refuse a request on a booking not yet paid in full, or on one with a
+     * request still waiting for a decision.
+     *
+     * @throws ValidationException
+     */
+    private function ensureMayBeAsked(Booking $booking): void
+    {
+        if (! $booking->isPaidInFull()) {
+            throw ValidationException::withMessages(['refund' => __('A refund can be asked for once :reference is paid in full. :balance is still owed.', [
+                'reference' => $booking->reference,
+                'balance' => $booking->balance()->format(),
+            ])]);
+        }
+
+        if ($booking->refunds()->where('status', RefundStatus::Requested)->exists()) {
+            throw ValidationException::withMessages(['refund' => __('A refund on :reference is already waiting for a decision. Ask again once it is decided.', [
+                'reference' => $booking->reference,
+            ])]);
+        }
     }
 
     /**

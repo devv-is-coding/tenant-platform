@@ -29,9 +29,9 @@ use Illuminate\Database\Eloquent\Model;
  * notification types (P20), each written from its event and never from UI
  * code. Discovered by its `handle*` methods.
  *
- * The customer hears about their own booking, payments and refunds. What
- * waits on a decision (a new booking, a refund request) also goes to the
- * agency's active Managers and Admins, for the staff bell. Every amount is
+ * The customer hears about their own booking, payments and refunds. A new
+ * booking waiting on a decision also goes to the agency's active Managers and
+ * Admins, for the staff bell; a refund request goes to all its active staff. Every amount is
  * formatted through Money: the legacy once sent a customer the literal text
  * 30.00999999999999801048033987 (defect 2).
  *
@@ -114,11 +114,15 @@ class WriteNotifications
         ]), $event->booking);
     }
 
+    /**
+     * A refund request goes to all the agency's staff, not only those who
+     * decide it (CP-6, as in the capstone): the desk is who the customer calls.
+     */
     public function handleRefundRequested(RefundRequested $event): void
     {
         $booking = $this->bookingOf($event->refund);
 
-        $this->notify($this->deciders(), NotificationType::RefundRequested, $this->withReason(
+        $this->notify($this->staff(), NotificationType::RefundRequested, $this->withReason(
             __(':amount refund asked for on :reference.', ['amount' => $event->refund->amount->format(), 'reference' => $booking->reference]),
             $event->refund->reason,
         ), $booking);
@@ -210,9 +214,29 @@ class WriteNotifications
      */
     private function deciders(): array
     {
+        return $this->activeMembers(Role::Admin, Role::Manager);
+    }
+
+    /**
+     * The agency's active staff of every role: its Staff, Managers and Admins.
+     *
+     * @return array<int, int>
+     */
+    private function staff(): array
+    {
+        return $this->activeMembers(Role::Admin, Role::Manager, Role::Staff);
+    }
+
+    /**
+     * The ids of the agency's active members in the roles, oldest first.
+     *
+     * @return array<int, int>
+     */
+    private function activeMembers(Role ...$roles): array
+    {
         return User::query()
             ->where('tenant_id', tenant()?->getTenantKey())
-            ->whereIn('role', [Role::Admin, Role::Manager])
+            ->whereIn('role', $roles)
             ->where('is_active', true)
             ->orderBy('id')
             ->get(['id'])
