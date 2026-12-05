@@ -96,6 +96,18 @@ test('staff write a tour, give it a stop and an option, and send it for approval
         ->and(fn () => app(ListingApprovalAction::class)->approve($staff, $tour))->toThrow(AuthorizationException::class);
 });
 
+test('a manager sending their own listing is told it is approved, and where to put it on sale', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
+    $tour = withinTenant($tenant, fn (): Item => draftTour());
+
+    listingPage($tenant, $manager, ['listing' => $tour->id])
+        ->call('submit')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === 'Hokkaido Winter Tour is approved. Put it on sale from Listing approvals.');
+
+    expect($tour->fresh()?->item_status)->toBe(ItemStatus::Approved);
+});
+
 test('a stop outside the tour\'s dates is refused, under the stop form\'s own field', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $tour = withinTenant($tenant, fn (): Item => draftTour());

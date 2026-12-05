@@ -33,6 +33,11 @@ class ListingApprovalAction
      * Send a draft or rejected listing for a manager's approval, or publish
      * it at once when the agency does not ask for one.
      *
+     * A manager or the Admin sending their own listing approves it as they
+     * send it (CP-3, the capstone's "manager items auto-approve"): it passes
+     * through Pending to Approved in one step, and is still published as a
+     * step of its own. Staff listings wait for a decider.
+     *
      * @throws ValidationException for a listing that cannot be sent from its status
      */
     public function submit(User $actor, Item $item): Item
@@ -53,6 +58,19 @@ class ListingApprovalAction
                 ])->save();
 
                 $this->record($actor, AuditAction::ItemPublished, $locked, $before, __(':item published without approval; the agency does not ask for one.', ['item' => $locked->name]));
+
+                return $locked;
+            }
+
+            if (Gate::forUser($actor)->allows('decide', $locked)) {
+                $locked->forceFill([
+                    'item_status' => ItemStatus::Approved,
+                    'submitted_at' => now(),
+                    'approved_at' => now(),
+                    'approved_by' => $actor->id,
+                ])->save();
+
+                $this->record($actor, AuditAction::ItemApproved, $locked, $before, __(':item approved as it was sent; a manager\'s own listing needs no second approval.', ['item' => $locked->name]));
 
                 return $locked;
             }

@@ -139,17 +139,24 @@ test('staff cannot approve a listing, their own included', function () {
     expect($item->fresh()?->item_status)->toBe(ItemStatus::Pending);
 });
 
-test('a manager may approve a listing they wrote', function () {
+test('a decider sending their own listing approves it as they send it, audited once, still not on sale', function (Role $role) {
+    Event::fake([ListingDecided::class]);
     $tenant = catalogAgency();
-    $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
-    $item = Item::factory()->create(['created_by' => $manager->id]);
-    $workflow = app(ListingApprovalAction::class);
+    $decider = User::factory()->role($role)->for($tenant)->create();
+    $item = Item::factory()->create(['created_by' => $decider->id]);
 
-    $workflow->submit($manager, $item);
-    $workflow->approve($manager, $item);
+    app(ListingApprovalAction::class)->submit($decider, $item);
 
-    expect($item->fresh()?->item_status)->toBe(ItemStatus::Approved);
-});
+    expect(listingTrail($item))->toBe([
+        'status' => ItemStatus::Approved,
+        'trail' => [[AuditAction::ItemApproved->value, ItemStatus::Draft->value, ItemStatus::Approved->value]],
+    ]);
+    expect($item->fresh()?->approved_by)->toBe($decider->id);
+    Event::assertNotDispatched(ListingDecided::class);
+})->with([
+    'a manager' => Role::Manager,
+    'the admin' => Role::Admin,
+]);
 
 test('an agency that asks for no approval publishes a listing the moment it is sent', function () {
     $tenant = catalogAgency();
