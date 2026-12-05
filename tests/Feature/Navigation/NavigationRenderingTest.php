@@ -1,7 +1,10 @@
 <?php
 
+use App\Enums\PlanTier;
 use App\Enums\Role;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\actingAs;
 
@@ -62,4 +65,18 @@ test('pages render on the navbar shell', function () {
         ->assertSee('data-flux-navbar', escape: false)
         ->assertSee('id="main-content"', escape: false)
         ->assertSee(__('Skip to content'));
+});
+
+test('a staff page builds its menu once, for the bar and the mobile drawer alike', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $admin = User::factory()->role(Role::Admin)->for($tenant)->create();
+    $refundCounts = 0;
+    DB::listen(function (QueryExecuted $query) use (&$refundCounts): void {
+        $refundCounts += (int) str_contains($query->sql, 'count(*) as "aggregate" from "refunds"');
+    });
+
+    $html = actingAs($admin)->get("http://{$tenant->id}.localhost/dashboard")->assertOk()->getContent();
+
+    expect($refundCounts)->toBe(1)
+        ->and(substr_count($html, route('tenant.refunds')))->toBe(2);
 });

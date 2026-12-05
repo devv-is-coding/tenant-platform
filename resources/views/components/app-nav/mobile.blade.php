@@ -1,9 +1,10 @@
-@php
-    $sections = app(\App\Services\Navigation\NavigationMenu::class)
-        ->for(auth()->user(), tenancy()->initialized);
-@endphp
+@props(['sections', 'homeRoute' => null])
 
 {{--
+    $sections is the menu app-chrome builds once for both navigations
+    (NavigationMenu::for()): building it in each doubled its queries and
+    policy checks on every page.
+
     Below lg the navbar is hidden and this off-canvas drawer takes over. It is
     a flux:sidebar used purely as a mobile panel - collapsible="mobile" plus
     lg:hidden means it has no desktop presence at all - which buys the backdrop,

@@ -1,9 +1,9 @@
-@php
-    $sections = app(\App\Services\Navigation\NavigationMenu::class)
-        ->for(auth()->user(), tenancy()->initialized);
-@endphp
+@props(['sections'])
 
 {{--
+    $sections is the menu app-chrome builds once for both navigations
+    (NavigationMenu::for()).
+
     The horizontal navigation. ui-menu already owns ArrowUp/Down, Escape, focus
     return and focus containment inside an open panel, but Flux has nothing for
     moving along the row itself and no Home/End anywhere, so this adds both.

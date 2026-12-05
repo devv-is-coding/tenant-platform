@@ -11,6 +11,10 @@
         $homeRoute === 'admin.dashboard' => __('Platform console'),
         default => config('app.name'),
     };
+
+    // Built once for the desktop navigation and the mobile drawer alike.
+    $navSections = app(\App\Services\Navigation\NavigationMenu::class)
+        ->for(auth()->user(), tenancy()->initialized);
 @endphp
 
 {{--
@@ -49,7 +53,7 @@
         </flux:text>
     @endif
 
-    <x-app-nav />
+    <x-app-nav :sections="$navSections" />
 
     <flux:spacer />
 
@@ -65,5 +69,5 @@
 </flux:header>
 
 @auth
-    <x-app-nav.mobile :$homeRoute />
+    <x-app-nav.mobile :$homeRoute :sections="$navSections" />
 @endauth
