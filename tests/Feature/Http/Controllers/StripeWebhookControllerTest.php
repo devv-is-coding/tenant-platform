@@ -2,6 +2,7 @@
 
 use App\Enums\AuditAction;
 use App\Enums\BookingPaymentStatus;
+use App\Enums\NotificationType;
 use App\Enums\PaymentMethod;
 use App\Enums\PlanTier;
 use App\Enums\RefundStatus;
@@ -11,6 +12,7 @@ use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionStatus;
 use App\Models\AuditEvent;
 use App\Models\Booking;
+use App\Models\Notification;
 use App\Models\Payment;
 use App\Models\Refund;
 use App\Models\Subscription;
@@ -132,21 +134,28 @@ test('an event the app cannot place is acknowledged and ignored, not failed', fu
     expect(withinTenant($tenant, fn (): int => Payment::query()->count()))->toBe(0);
 })->with([
     'unknown booking' => fn (Tenant $tenant): array => invoicePaidEvent($tenant, 'DUMA-2026-ZZZZZZ', 19900),
-    'unknown agency' => fn (Tenant $tenant): array => invoicePaidEvent(new Tenant(['id' => 'gone']), 'DUMA-2026-AAAAAA', 19900),
+    'unknown agency' => fn (): array => invoicePaidEvent(new Tenant(['id' => 'gone']), 'DUMA-2026-AAAAAA', 19900),
     'nothing paid' => fn (Tenant $tenant): array => invoicePaidEvent($tenant, 'DUMA-2026-AAAAAA', 0),
     'another event' => fn (Tenant $tenant): array => ['id' => 'evt_1', 'type' => 'customer.created', 'data' => ['object' => ['metadata' => ['tenant_id' => $tenant->id]]]],
 ]);
 
-test('a failed card payment is noted in the agency\'s log and moves no money', function () {
+test('a failed card payment is noted in the agency\'s log, tells the customer once, and moves no money', function () {
     $tenant = tenantOnDomain();
     $booking = withinTenant($tenant, fn (): Booking => Booking::factory()->create(['reference' => 'DUMA-2026-AAAAAA']));
+    $failed = [...invoicePaidEvent($tenant, 'DUMA-2026-AAAAAA', 0), 'type' => 'invoice.payment_failed'];
 
-    deliverStripeEvent([...invoicePaidEvent($tenant, 'DUMA-2026-AAAAAA', 0), 'type' => 'invoice.payment_failed'])->assertOk();
+    deliverStripeEvent($failed)->assertOk();
+    deliverStripeEvent($failed)->assertOk();
 
     expect(withinTenant($tenant, fn (): array => [
         AuditEvent::query()->where('action', AuditAction::PaymentFailed)->count(),
+        Notification::query()->where('notification_type', NotificationType::PaymentFailed)->get()->map(fn (Notification $notification): array => [$notification->user_id, $notification->message])->all(),
         $booking->fresh()?->payment_status,
-    ]))->toBe([1, BookingPaymentStatus::Unpaid]);
+    ]))->toBe([
+        1,
+        [[$booking->customer_id, 'Your card payment for DUMA-2026-AAAAAA did not go through. Try again, or use another way to pay.']],
+        BookingPaymentStatus::Unpaid,
+    ]);
 });
 
 test('a refund Stripe finished later is settled when its update arrives', function () {

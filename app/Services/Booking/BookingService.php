@@ -11,6 +11,7 @@ use App\Enums\ItemStatus;
 use App\Enums\ItemType;
 use App\Enums\Role;
 use App\Events\BookingApproved;
+use App\Events\BookingCancelled;
 use App\Events\BookingCreated;
 use App\Events\BookingRejected;
 use App\Exceptions\OptionUnavailableException;
@@ -253,7 +254,7 @@ class BookingService
     /**
      * Call off a booking still live, waiting or approved, and hard-delete its
      * units so they sell again at once. Money already paid stays recorded
-     * until it is refunded.
+     * until it is refunded. The customer is told, with the reason (CP-9).
      *
      * @throws ValidationException for a booking already closed
      */
@@ -277,6 +278,8 @@ class BookingService
                 ['approval_status' => ['old' => $before->value, 'new' => BookingApprovalStatus::Cancelled->value]],
                 ['released_units' => $released],
             );
+
+            BookingCancelled::dispatch($locked, $reason === '' ? null : $reason);
 
             return $locked;
         });

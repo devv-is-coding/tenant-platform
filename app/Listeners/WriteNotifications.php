@@ -7,10 +7,14 @@ use App\Enums\ItemStatus;
 use App\Enums\NotificationType;
 use App\Enums\Role;
 use App\Events\BookingApproved;
+use App\Events\BookingCancelled;
 use App\Events\BookingCreated;
 use App\Events\BookingRejected;
 use App\Events\CustomerRegistered;
+use App\Events\InvoiceSent;
 use App\Events\ListingDecided;
+use App\Events\PasswordChanged;
+use App\Events\PaymentFailed;
 use App\Events\PaymentLinkGenerated;
 use App\Events\PaymentReceived;
 use App\Events\ProfileUpdated;
@@ -26,8 +30,10 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Turns the agency's domain events into its in-app feed: all twelve legacy
- * notification types (P20), each written from its event and never from UI
- * code. Discovered by its `handle*` methods.
+ * notification types (P20) and the capstone's four more (CP-9: a booking
+ * cancelled, a card payment failed, a password changed, an invoice emailed),
+ * each written from its event and never from UI code. Discovered by its
+ * `handle*` methods.
  *
  * The customer hears about their own booking, payments and refunds. A new
  * booking waiting on a decision also goes to the agency's active Managers and
@@ -115,6 +121,39 @@ class WriteNotifications
     }
 
     /**
+     * The customer hears that their booking was called off, and why (CP-9,
+     * as in the capstone).
+     */
+    public function handleBookingCancelled(BookingCancelled $event): void
+    {
+        $this->notify([$event->booking->customer_id], NotificationType::BookingCancelled, $this->withReason(
+            __('Your booking :reference was cancelled.', ['reference' => $event->booking->reference]),
+            $event->reason,
+        ), $event->booking);
+    }
+
+    /**
+     * The customer hears that a card payment did not go through (CP-9).
+     */
+    public function handlePaymentFailed(PaymentFailed $event): void
+    {
+        $this->notify([$event->booking->customer_id], NotificationType::PaymentFailed, __('Your card payment for :reference did not go through. Try again, or use another way to pay.', [
+            'reference' => $event->booking->reference,
+        ]), $event->booking);
+    }
+
+    /**
+     * The customer hears that their booking's invoice was emailed (CP-9).
+     */
+    public function handleInvoiceSent(InvoiceSent $event): void
+    {
+        $this->notify([$event->booking->customer_id], NotificationType::InvoiceSent, __('The invoice for :reference was sent to :email.', [
+            'reference' => $event->booking->reference,
+            'email' => $event->email,
+        ]), $event->booking);
+    }
+
+    /**
      * A refund request goes to all the agency's staff, not only those who
      * decide it (CP-6, as in the capstone): the desk is who the customer calls.
      */
@@ -181,6 +220,15 @@ class WriteNotifications
     public function handleProfileUpdated(ProfileUpdated $event): void
     {
         $this->notify([$event->user->id], NotificationType::ProfileUpdated, __('Your profile details were changed. If this was not you, contact the agency.'), $event->user);
+    }
+
+    /**
+     * The user hears that their password changed, in case it was not them
+     * (CP-9, as in the capstone).
+     */
+    public function handlePasswordChanged(PasswordChanged $event): void
+    {
+        $this->notify([$event->user->id], NotificationType::PasswordChanged, __('Your password was changed. If this was not you, contact the agency.'), $event->user);
     }
 
     /**

@@ -8,6 +8,8 @@ use App\Actions\Subscriptions\RecordStripeSubscriptionPaymentAction;
 use App\Concerns\RecordsAuditEvents;
 use App\Enums\AuditAction;
 use App\Enums\RefundStatus;
+use App\Events\PaymentFailed;
+use App\Models\AuditEvent;
 use App\Models\Booking;
 use App\Models\Refund;
 use App\Models\SubscriptionInvoice;
@@ -189,7 +191,9 @@ class StripeWebhookController extends Controller
 
     /**
      * A customer's attempt to pay a balance link failed: note it in the
-     * agency's log. Nothing about the booking's money changes.
+     * agency's log and tell the customer (CP-9). Nothing about the booking's
+     * money changes. A replay of the same Stripe event is answered without
+     * logging or notifying a second time.
      *
      * @param  array<string, mixed>  $event
      * @param  array<string, mixed>  $invoice
@@ -202,9 +206,21 @@ class StripeWebhookController extends Controller
             return $this->ignored($event, 'no booking');
         }
 
+        $eventId = $event['id'] ?? null;
+        $alreadyHandled = is_string($eventId) && AuditEvent::query()
+            ->where('action', AuditAction::PaymentFailed)
+            ->where('context->stripe_event_id', $eventId)
+            ->exists();
+
+        if ($alreadyHandled) {
+            return response()->json(['status' => 'handled']);
+        }
+
         $this->recordAuditEvent(AuditAction::PaymentFailed, $booking, __('A card payment for :reference failed.', [
             'reference' => $booking->reference,
-        ]), context: ['stripe_invoice_id' => $invoice['id'] ?? null, 'stripe_event_id' => $event['id'] ?? null]);
+        ]), context: ['stripe_invoice_id' => $invoice['id'] ?? null, 'stripe_event_id' => $eventId]);
+
+        PaymentFailed::dispatch($booking);
 
         return response()->json(['status' => 'handled']);
     }

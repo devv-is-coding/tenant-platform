@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Fortify\ResetUserPassword;
 use App\Enums\BookingApprovalStatus;
 use App\Enums\ItemStatus;
 use App\Enums\NotificationType;
@@ -7,6 +8,7 @@ use App\Enums\Role;
 use App\Events\BookingApproved;
 use App\Events\BookingRejected;
 use App\Events\CustomerRegistered;
+use App\Events\InvoiceSent;
 use App\Events\ListingDecided;
 use App\Events\ProfileUpdated;
 use App\Models\Booking;
@@ -190,7 +192,34 @@ test('the events the later workflows will dispatch each write their notification
 
         return [new ProfileUpdated($customer), $customer->id, $customer->id];
     }, NotificationType::ProfileUpdated, 'Your profile details were changed. If this was not you, contact the agency.', 'user'],
+    'invoice emailed (CP-13)' => [function (): array {
+        $booking = Booking::factory()->approved()->create(['reference' => 'DGTE-2026-0002']);
+
+        return [new InvoiceSent($booking, 'beatriz@example.com'), $booking->customer_id, $booking->id];
+    }, NotificationType::InvoiceSent, 'The invoice for DGTE-2026-0002 was sent to beatriz@example.com.', 'booking'],
 ]);
+
+test('a cancelled booking tells its customer why', function (?string $reason, string $message) {
+    $tenant = tenantOnDomain();
+    $booking = withinTenant($tenant, fn (): Booking => Booking::factory()->approved()->create(['reference' => 'DGTE-2026-0002']));
+
+    withinTenant($tenant, fn (): Booking => app(BookingService::class)->cancel($booking, $reason));
+
+    expect(withinTenant($tenant, fn (): array => notificationsOf(NotificationType::BookingCancelled)))->toBe([[$booking->customer_id, $message]]);
+})->with([
+    'with a reason' => ['Typhoon signal no. 3 over Dumaguete.', 'Your booking DGTE-2026-0002 was cancelled. Reason: Typhoon signal no. 3 over Dumaguete.'],
+    'without one' => [null, 'Your booking DGTE-2026-0002 was cancelled.'],
+]);
+
+test('a password reset on the agency\'s domain tells the user, in case it was not them', function () {
+    $tenant = tenantOnDomain();
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+
+    withinTenant($tenant, fn () => app(ResetUserPassword::class)->reset($staff, ['password' => 'a-New-passw0rd!', 'password_confirmation' => 'a-New-passw0rd!']));
+
+    expect(withinTenant($tenant, fn (): array => notificationsOf(NotificationType::PasswordChanged)))
+        ->toBe([[$staff->id, 'Your password was changed. If this was not you, contact the agency.']]);
+});
 
 test('a change that rolls back notifies no one', function () {
     travelTo('2026-11-03 10:00:00');
