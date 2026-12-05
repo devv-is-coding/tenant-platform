@@ -7,12 +7,14 @@
  *
  * Each scenario runs on its own, one after another, so its numbers are its
  * own: the central homepage, an agency's homepage, and a signed-in agency
- * admin's dashboard. The thresholds come from budgets.json; crossing one
- * fails the run. The admin signs in once, in setup(), and every virtual user
- * reuses that session, so the login throttle never trips.
+ * admin's dashboard. The central homepage's thresholds come from
+ * budgets.json; crossing one fails the run. The agency pages are judged
+ * afterwards, against the central homepage of the same run, by
+ * judge-load-test.mjs. The admin signs in once, in setup(), and every virtual
+ * user reuses that session, so the login throttle never trips.
  *
- * Writes RESULTS/summary.json (compare-with-main.mjs reads it) and prints
- * the usual summary.
+ * Writes RESULTS/summary.json (judge-load-test.mjs reads it) and prints the
+ * usual summary.
  */
 import http from 'k6/http';
 import { check, fail } from 'k6';
@@ -46,12 +48,22 @@ export const options = {
     thresholds: {
         http_req_failed: ['rate==0'],
         checks: ['rate==1'],
-        ...Object.fromEntries(SCENARIOS.flatMap((name) => [
-            [`http_req_duration{scenario:${name}}`, [`p(95)<${budgets.scenarios[name].p95_ms}`]],
-            // k6 averages a scenario's rate over the whole run, not its own
-            // window, so the floor is a count over that window instead.
-            [`http_reqs{scenario:${name}}`, [`count>=${budgets.scenarios[name].rps * seconds}`]],
-        ])),
+        // A scenario judged relative to another (judge-load-test.mjs) still
+        // gets thresholds that always hold: k6 only reports a scenario's own
+        // numbers for a metric some threshold names.
+        ...Object.fromEntries(SCENARIOS.flatMap((name) => {
+            const budget = budgets.scenarios[name];
+
+            return budget.relative_to ? [
+                [`http_req_duration{scenario:${name}}`, ['p(95)>=0']],
+                [`http_reqs{scenario:${name}}`, ['count>=0']],
+            ] : [
+                [`http_req_duration{scenario:${name}}`, [`p(95)<${budget.p95_ms}`]],
+                // k6 averages a scenario's rate over the whole run, not its own
+                // window, so the floor is a count over that window instead.
+                [`http_reqs{scenario:${name}}`, [`count>=${budget.rps * seconds}`]],
+            ];
+        })),
     },
     summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'max'],
 };

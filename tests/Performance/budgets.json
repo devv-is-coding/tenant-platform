@@ -10,14 +10,14 @@
         "total": 70000
     },
     "load": {
-        "$comment": "k6 against the full Docker stack (proxy, two production-like app nodes), 25 virtual users (TA-31's load test used 25 concurrent) for 30 s per scenario. Each scenario must stay under its p95_ms, average at least its rps over its 30 s, and fail no request. Set 2026-11-28 from GitHub's runner, where two runs of near-identical code differed by about 20% on every scenario alike (central homepage 251 and 195 req/s, p95 172 and 235 ms; agency homepage 217 and 178 req/s, p95 188 and 224 ms; signed-in dashboard 113 and 94 req/s, p95 331 and 415 ms): each budget is the slower run with about 20% more room. A run also fails when a scenario is more than regression_margin worse than main's last run, so that margin sits above the runner's own swing.",
+        "$comment": "k6 against the full Docker stack (proxy, two production-like app nodes), 25 virtual users (TA-31's load test used 25 concurrent) for 30 s per scenario, failing no request. The central homepage holds fixed budgets: under its p95_ms, at least its rps averaged over its 30 s (set 2026-11-28: the slower of two runs with about 20% more room). The agency pages are judged against the central homepage measured in the same run (judge-load-test.mjs), because GitHub's runner alone swings about 2x between runs (the central homepage, unchanged, did 4,210 to 7,970 requests in 30 s), which no fixed budget survives: at least min_share of its requests a second, and a p95 at most max_p95_ratio times its p95. Set 2026-12-05 from the runs before the dashboard slowed down (TA-35): the dashboard did 0.37 to 0.49 of the central homepage's throughput at 1.93 to 2.72 times its p95, the agency homepage 0.86 to 0.93 at 1.01 to 1.17 times. A pull request also fails when an agency page's share or p95 ratio is more than regression_margin worse than in main's latest run.",
         "virtual_users": 25,
         "duration": "30s",
         "regression_margin": 0.3,
         "scenarios": {
             "central_homepage": { "p95_ms": 300, "rps": 140 },
-            "agency_homepage": { "p95_ms": 300, "rps": 140 },
-            "agency_dashboard": { "p95_ms": 500, "rps": 75 }
+            "agency_homepage": { "relative_to": "central_homepage", "min_share": 0.8, "max_p95_ratio": 1.4 },
+            "agency_dashboard": { "relative_to": "central_homepage", "min_share": 0.36, "max_p95_ratio": 3.0 }
         }
     },
     "lighthouse": {
