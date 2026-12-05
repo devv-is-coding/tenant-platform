@@ -129,7 +129,7 @@ test('paying by card without a Stripe key says card payments are not set up, and
     cardBillingPage($tenant)
         ->call('payInvoice', $owed->id)
         ->assertNoRedirect()
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === 'Card payments are not set up on the platform yet. Contact the platform to pay another way.'
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $event === 'toast-show' && $params['slots']['text'] === 'Card payments are not set up on the platform yet. Contact the platform to pay another way.'
             && $params['dataset']['variant'] === 'danger');
 
     Exceptions::assertReported($reported);

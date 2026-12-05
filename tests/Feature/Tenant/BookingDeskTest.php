@@ -172,7 +172,7 @@ test('when Stripe refuses, the desk says so and keeps no link', function () {
     bookingDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), $booking)
         ->call('makePaymentLink')
         ->assertSet('payment_link', '')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === 'Stripe did not make the link. Try again in a moment, or take the payment another way.');
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $event === 'toast-show' && $params['slots']['text'] === 'Stripe did not make the link. Try again in a moment, or take the payment another way.');
 });
 
 test('the booking shows what the guest answered, under the line they answered it for, but a closed agency\'s hides the answers', function (TenantStatus $status, bool $answersShown) {

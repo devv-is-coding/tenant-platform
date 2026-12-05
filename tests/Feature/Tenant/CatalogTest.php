@@ -107,7 +107,7 @@ test('a manager sending their own listing is told it is approved, and where to p
 
     listingPage($tenant, $manager, ['listing' => $tour->id])
         ->call('submit')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === 'Hokkaido Winter Tour is approved. Put it on sale from Listing approvals.');
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $event === 'toast-show' && $params['slots']['text'] === 'Hokkaido Winter Tour is approved. Put it on sale from Listing approvals.');
 
     expect($tour->fresh()?->item_status)->toBe(ItemStatus::Approved);
 });
