@@ -2,13 +2,16 @@
 
 use App\Actions\Customers\RegisterWalkInGuestAction;
 use App\Enums\AvailabilityMode;
+use App\Enums\BookingQuestionType;
 use App\Enums\ItemStatus;
 use App\Enums\ItemType;
 use App\Enums\Role;
 use App\Exceptions\OptionUnavailableException;
 use App\Models\Booking;
+use App\Models\BookingQuestion;
 use App\Models\Option;
 use App\Models\User;
+use App\Services\Booking\BookingAnswers;
 use App\Services\Booking\BookingDraft;
 use App\Services\Booking\BookingDraftLine;
 use App\Services\Booking\BookingService;
@@ -28,7 +31,8 @@ use Livewire\Component;
 /*
 | A booking made at the desk for a guest who walked in (CP-2, the capstone's
 | walk-in flow): pick one of the agency's customers or register the guest,
-| choose what they book, its dates and party, then book it. Staff vouch for
+| choose what they book, its dates and party, answer the listing's booking
+| questions (CP-10, on the dates step, under the party), then book it. Staff vouch for
 | the guest, so the booking is approved at once (BookingService::createAtDesk)
 | and the desk opens it to take cash or make a card link.
 |
@@ -67,11 +71,28 @@ new #[Title('Book for a walk-in guest')] class extends Component {
     public string $kids = '0';
 
     /**
+     * The guest's answers to the chosen listing's booking questions, keyed by
+     * question id.
+     *
+     * @var array<int|string, mixed>
+     */
+    public array $answers = [];
+
+    /**
      * Mount the component.
      */
     public function mount(): void
     {
         $this->authorize('createAtDesk', Booking::class);
+    }
+
+    /**
+     * Start the answers afresh when the guest books something else: another
+     * listing asks other questions.
+     */
+    public function updatedOptionId(): void
+    {
+        $this->answers = [];
     }
 
     /**
@@ -133,13 +154,20 @@ new #[Title('Book for a walk-in guest')] class extends Component {
         try {
             $booking = $bookings->createAtDesk(new BookingDraft(
                 $this->customer(),
-                [new BookingDraftLine($this->option()->id, (int) $this->quantity, $this->stay(), (int) $this->adults, (int) $this->kids)],
+                [new BookingDraftLine($this->option()->id, (int) $this->quantity, $this->stay(), (int) $this->adults, (int) $this->kids, $this->answers)],
                 Auth::user(),
             ));
         } catch (OptionUnavailableException $exception) {
             $this->step = 3;
 
             throw ValidationException::withMessages(['availability' => $this->unavailableMessage($exception)]);
+        } catch (ValidationException $exception) {
+            // A question changed since the step was checked: show its error under it.
+            $this->step = 3;
+
+            throw ValidationException::withMessages(collect($exception->errors())
+                ->mapWithKeys(fn (array $messages, string $key): array => [preg_replace('/^lines\.0\./', '', $key) => $messages])
+                ->all());
         }
 
         Flux::toast(variant: 'success', text: __(':reference is booked and approved. Take a payment, or make a card link.', ['reference' => $booking->reference]));
@@ -180,9 +208,11 @@ new #[Title('Book for a walk-in guest')] class extends Component {
             'ends_on' => $mode === AvailabilityMode::Nightly ? ['required', 'date_format:Y-m-d', 'after:starts_on'] : ['nullable'],
             'adults' => ['required', 'integer', 'min:1', 'max:100'],
             'kids' => ['required', 'integer', 'min:0', 'max:100'],
+            ...$this->bookingAnswers()->rules($this->questions),
         ], [
             'starts_on.after_or_equal' => __('The booking cannot start in the past.'),
             'ends_on.after' => __('Check-out is at least one night after check-in.'),
+            ...$this->bookingAnswers()->messages($this->questions),
         ]);
 
         try {
@@ -196,6 +226,11 @@ new #[Title('Book for a walk-in guest')] class extends Component {
                 'max' => $this->option()->max_nights ?? '∞',
             ])]);
         }
+    }
+
+    private function bookingAnswers(): BookingAnswers
+    {
+        return app(BookingAnswers::class);
     }
 
     private function unavailableMessage(OptionUnavailableException $exception): string
@@ -295,6 +330,36 @@ new #[Title('Book for a walk-in guest')] class extends Component {
     }
 
     /**
+     * What the chosen listing asks the guest when they book, in order.
+     *
+     * @return Collection<int, BookingQuestion>
+     */
+    #[Computed]
+    public function questions(): Collection
+    {
+        return $this->bookableOptions->firstWhere('id', $this->option_id)?->item?->bookingQuestions()->get() ?? new Collection;
+    }
+
+    /**
+     * The guest's answers as the review step shows them: each answered
+     * question and its answer.
+     *
+     * @return list<array{question: string, answer: string}>
+     */
+    #[Computed]
+    public function answered(): array
+    {
+        return $this->questions
+            ->filter(fn (BookingQuestion $question): bool => ! in_array($this->answers[$question->id] ?? null, [null, ''], true))
+            ->map(fn (BookingQuestion $question): array => [
+                'question' => $question->label,
+                'answer' => $question->question_type->display($question->question_type->normalize($this->answers[$question->id])),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
      * What the review step shows: the guest, the line and its price.
      *
      * @return array{guest: string, email: string, listing: string, option: string, dates: string|null, units: string, total: Money}|null
@@ -360,7 +425,7 @@ new #[Title('Book for a walk-in guest')] class extends Component {
         return match ($this->step) {
             1 => ['icon' => 'user-circle', 'heading' => __('Who is the guest?'), 'subheading' => __('One of the agency\'s customers, or someone new you register now.')],
             2 => ['icon' => 'squares-2x2', 'heading' => __('What are they booking?'), 'subheading' => __('A listing on sale, and how many.')],
-            3 => ['icon' => 'calendar-days', 'heading' => __('When, and for whom?'), 'subheading' => __('The dates it is for, and who is travelling.')],
+            3 => ['icon' => 'calendar-days', 'heading' => __('When, and for whom?'), 'subheading' => $this->questions->isEmpty() ? __('The dates it is for, and who is travelling.') : __('The dates it is for, who is travelling, and what the listing asks.')],
             default => ['icon' => 'check-badge', 'heading' => __('Book it?'), 'subheading' => __('You vouch for the guest, so the booking is approved at once.')],
         };
     }
@@ -504,6 +569,37 @@ new #[Title('Book for a walk-in guest')] class extends Component {
                         <flux:input wire:model="kids" :label="__('Children')" type="number" min="0" max="100" required />
                     </div>
 
+                    @foreach ($this->questions as $question)
+                        <div wire:key="question-{{ $question->id }}">
+                            @switch ($question->question_type)
+                                @case (BookingQuestionType::LongText)
+                                    <flux:textarea wire:model="answers.{{ $question->id }}" :label="$question->label" :badge="$question->is_required ? null : __('Optional')" rows="3" />
+                                    @break
+                                @case (BookingQuestionType::Number)
+                                    <flux:input wire:model="answers.{{ $question->id }}" :label="$question->label" :badge="$question->is_required ? null : __('Optional')" type="number" step="any" class="max-w-56" />
+                                    @break
+                                @case (BookingQuestionType::YesNo)
+                                    <flux:radio.group wire:model="answers.{{ $question->id }}" :label="$question->label" :badge="$question->is_required ? null : __('Optional')" variant="segmented" class="max-w-56">
+                                        <flux:radio value="yes" :label="__('Yes')" />
+                                        <flux:radio value="no" :label="__('No')" />
+                                    </flux:radio.group>
+                                    @break
+                                @case (BookingQuestionType::Date)
+                                    <flux:input wire:model="answers.{{ $question->id }}" :label="$question->label" :badge="$question->is_required ? null : __('Optional')" type="date" class="max-w-56" />
+                                    @break
+                                @case (BookingQuestionType::Choice)
+                                    <flux:select wire:model="answers.{{ $question->id }}" :label="$question->label" :badge="$question->is_required ? null : __('Optional')" :placeholder="__('Choose…')">
+                                        @foreach ($question->choices ?? [] as $choice)
+                                            <flux:select.option :value="$choice">{{ $choice }}</flux:select.option>
+                                        @endforeach
+                                    </flux:select>
+                                    @break
+                                @default
+                                    <flux:input wire:model="answers.{{ $question->id }}" :label="$question->label" :badge="$question->is_required ? null : __('Optional')" type="text" autocomplete="off" />
+                            @endswitch
+                        </div>
+                    @endforeach
+
                     <flux:error name="availability" />
                 @else
                     <dl class="grid gap-6 sm:grid-cols-2">
@@ -529,6 +625,13 @@ new #[Title('Book for a walk-in guest')] class extends Component {
                             <dt class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Total') }}</dt>
                             <dd class="font-semibold tabular-nums">{{ $this->summary['total']->format() }}</dd>
                         </div>
+
+                        @foreach ($this->answered as $answer)
+                            <div wire:key="answered-{{ $loop->index }}">
+                                <dt class="text-sm text-zinc-500 dark:text-zinc-400">{{ $answer['question'] }}</dt>
+                                <dd class="font-medium whitespace-pre-line">{{ $answer['answer'] }}</dd>
+                            </div>
+                        @endforeach
                     </dl>
 
                     <flux:error name="availability" />

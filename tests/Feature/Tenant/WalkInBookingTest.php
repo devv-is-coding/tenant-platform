@@ -1,9 +1,12 @@
 <?php
 
 use App\Enums\BookingApprovalStatus;
+use App\Enums\BookingQuestionType;
 use App\Enums\PlanTier;
 use App\Enums\Role;
 use App\Models\Booking;
+use App\Models\BookingAnswer;
+use App\Models\BookingQuestion;
 use App\Models\Option;
 use App\Models\Tenant;
 use App\Models\User;
@@ -99,4 +102,39 @@ test('a booking the stock cannot cover stops at the dates, before the guest is r
     expect($desk->errors()->first('availability'))->toBe('Only 1 of Room 101 left for these dates.');
     expect(User::query()->where('email', 'ana.cruz@example.com')->exists())->toBeFalse();
     expect(Booking::query()->count())->toBe(0);
+});
+
+test('the desk asks the listing\'s questions with the dates: a required one left open stops there, and the answers go on the booking', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $customer = User::factory()->role(Role::Customer)->for($tenant)->create(['first_name' => 'Beatriz']);
+    [$seat, $insured, $size] = withinTenant($tenant, function (): array {
+        $seat = seatOnTour();
+
+        return [
+            $seat,
+            BookingQuestion::factory()->ofType(BookingQuestionType::YesNo)->required()->create(['item_id' => $seat->item_id, 'label' => 'Travel insurance?']),
+            BookingQuestion::factory()->ofType(BookingQuestionType::Choice)->create(['item_id' => $seat->item_id, 'sequence' => 2, 'label' => 'T-shirt size']),
+        ];
+    });
+
+    $desk = walkInDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create())
+        ->set('customer_id', $customer->id)
+        ->call('nextStep')
+        ->set(['option_id' => $seat->id, 'quantity' => '1'])
+        ->call('nextStep')
+        ->assertSee(['Travel insurance?', 'T-shirt size'])
+        ->call('nextStep')
+        ->assertSet('step', 3);
+
+    expect($desk->errors()->get("answers.{$insured->id}"))->toBe(['Answer this question.']);
+
+    $desk->set("answers.{$insured->id}", 'yes')
+        ->set("answers.{$size->id}", 'Large')
+        ->call('nextStep')
+        ->assertSet('step', 4)
+        ->assertSeeInOrder(['Travel insurance?', 'Yes', 'T-shirt size', 'Large'])
+        ->call('nextStep')
+        ->assertHasNoErrors();
+
+    expect(BookingAnswer::query()->orderBy('id')->pluck('value', 'question_label')->all())->toBe(['Travel insurance?' => 'yes', 'T-shirt size' => 'Large']);
 });

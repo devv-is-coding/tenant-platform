@@ -38,8 +38,10 @@ use LogicException;
  * Each line is checked first: the option is looked up inside this agency and
  * must be open for booking (active, on an active published item); its dates
  * follow its mode (a tour departs on its own dates, a room needs the stay, a
- * visa takes none); and the ledger must cover it. Prices come from the option
- * now and are snapshotted on the line.
+ * visa takes none); the ledger must cover it; and the listing's booking
+ * questions must be answered (CP-10, BookingAnswers), the answers stored on the
+ * line with the questions' wording. Prices come from the option now and are
+ * snapshotted on the line.
  */
 class BookingService
 {
@@ -58,6 +60,7 @@ class BookingService
     public function __construct(
         private AvailabilityService $availability,
         private AllocationService $allocations,
+        private BookingAnswers $answers,
     ) {}
 
     /**
@@ -77,6 +80,7 @@ class BookingService
      * @throws InvalidArgumentException for a customer, option, quantity or dates the booking cannot take
      * @throws ModelNotFoundException for an option this agency does not have
      * @throws OptionUnavailableException when the ledger cannot cover a line
+     * @throws ValidationException for a booking question left unanswered or answered wrongly, keyed `lines.{index}.answers.{question id}`
      */
     public function create(BookingDraft $draft): Booking
     {
@@ -94,6 +98,7 @@ class BookingService
      * @throws InvalidArgumentException for a draft not made by this agency's staff, or as create() does
      * @throws ModelNotFoundException for an option this agency does not have
      * @throws OptionUnavailableException when the ledger cannot cover a line
+     * @throws ValidationException for a booking question left unanswered or answered wrongly, as create() does
      */
     public function createAtDesk(BookingDraft $draft): Booking
     {
@@ -311,7 +316,7 @@ class BookingService
         sort($optionIds);
         Option::query()->whereKey($optionIds)->orderBy('id')->lockForUpdate()->get(['id']);
 
-        $lines = array_map($this->planLine(...), $draft->lines);
+        $lines = array_map($this->planLine(...), $draft->lines, array_keys($draft->lines));
         $currency = $this->agencyCurrency();
 
         $subtotal = array_reduce(
@@ -343,6 +348,10 @@ class BookingService
         foreach ($lines as $line) {
             $bookingLine = $booking->lines()->create($line['attributes']);
 
+            if ($line['answers'] !== []) {
+                $bookingLine->answers()->createMany($line['answers']);
+            }
+
             if ($line['dates'] !== []) {
                 $allocating = ['option' => $line['option'], 'quantity' => $bookingLine->quantity, 'stay' => $line['stay']];
                 $this->allocations->allocate($bookingLine, $line['option'], $line['dates']);
@@ -362,11 +371,11 @@ class BookingService
     /**
      * Check one line and work out what it holds and costs.
      *
-     * @return array{option: Option, dates: list<CarbonImmutable>, stay: DateRange|null, total: Money, attributes: array<string, mixed>}
+     * @return array{option: Option, dates: list<CarbonImmutable>, stay: DateRange|null, total: Money, attributes: array<string, mixed>, answers: list<array<string, mixed>>}
      *
-     * @throws InvalidArgumentException|ModelNotFoundException|OptionUnavailableException
+     * @throws InvalidArgumentException|ModelNotFoundException|OptionUnavailableException|ValidationException
      */
-    private function planLine(BookingDraftLine $line): array
+    private function planLine(BookingDraftLine $line, int $index): array
     {
         $option = Option::query()->with('item.tourProfile')->findOrFail($line->optionId);
         $item = $option->item;
@@ -379,6 +388,8 @@ class BookingService
 
         $this->availability->assertCanAllocate($option, $line->quantity, $stayToCheck);
 
+        $answers = $this->answers->check($item->bookingQuestions()->get(), $line->answers, "lines.{$index}.answers");
+
         $nights = $option->availability_mode === AvailabilityMode::Nightly ? count($dates) : null;
         $total = $option->price->times($line->quantity * ($nights ?? 1));
 
@@ -387,6 +398,7 @@ class BookingService
             'dates' => $dates,
             'stay' => $stayToCheck,
             'total' => $total,
+            'answers' => $answers,
             'attributes' => [
                 'option_id' => $option->id,
                 'item_id' => $item->id,

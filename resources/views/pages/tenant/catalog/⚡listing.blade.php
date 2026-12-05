@@ -2,6 +2,7 @@
 
 use App\Actions\Catalog\DeleteListingAction;
 use App\Actions\Catalog\ListingApprovalAction;
+use App\Actions\Catalog\SaveBookingQuestionAction;
 use App\Actions\Catalog\SaveItineraryStopAction;
 use App\Actions\Catalog\SaveListingAction;
 use App\Actions\Catalog\SaveOptionAction;
@@ -9,10 +10,12 @@ use App\Actions\Catalog\StoreItemMediaAction;
 use App\Concerns\RecordsAuditEvents;
 use App\Enums\AuditAction;
 use App\Enums\AvailabilityMode;
+use App\Enums\BookingQuestionType;
 use App\Enums\ItemStatus;
 use App\Enums\ItemType;
 use App\Enums\MediaType;
 use App\Enums\PlanFeature;
+use App\Models\BookingQuestion;
 use App\Models\Item;
 use App\Models\ItineraryStop;
 use App\Models\Media;
@@ -33,17 +36,17 @@ use Livewire\WithFileUploads;
 
 /*
 | One listing (TS-1): its details and its type's profile, a tour's stops,
-| the options customers book, and its gallery; then send it for approval.
-| A new listing is written here too, by type, and opens on its own page once
-| saved.
+| the options customers book, the questions the guest is asked when booking
+| (CP-10), and its gallery; then send it for approval. A new listing is
+| written here too, by type, and opens on its own page once saved.
 |
 | Everything is changed only while the listing is a draft or was rejected
 | (ItemPolicy::update); the actions check again and record each change.
 | Any member of staff deletes it whatever its status (CP-5), after a
 | confirmation, and is taken back to the catalog. Each action authorizes
 | again, because Livewire's update requests do not re-run the route's
-| middleware. The stop and option forms prefix their fields, so their
-| errors do not land on the listing's own name and description.
+| middleware. The stop, option and question forms prefix their fields, so
+| their errors do not land on the listing's own name and description.
 */
 new #[Title('Listing')] class extends Component {
     use RecordsAuditEvents, WithFileUploads;
@@ -123,6 +126,21 @@ new #[Title('Listing')] class extends Component {
     public string $option_min_nights = '';
 
     public string $option_max_nights = '';
+
+    /**
+     * The booking question the question form is open for, or null for a new
+     * one.
+     */
+    #[Locked]
+    public ?int $question_id = null;
+
+    public string $question_label = '';
+
+    public int $question_type = 1;
+
+    public bool $question_is_required = false;
+
+    public string $question_choices = '';
 
     public ?TemporaryUploadedFile $upload = null;
 
@@ -313,6 +331,58 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
+     * Open the question form, empty for a new question or filled for one of
+     * the listing's.
+     */
+    public function openQuestion(?int $id = null): void
+    {
+        $this->authorize('update', $this->current());
+        $question = $id === null ? null : $this->current()->bookingQuestions()->findOrFail($id);
+
+        $this->resetErrorBag();
+        $this->question_id = $question?->id;
+        $this->question_label = $question->label ?? '';
+        $this->question_type = $question?->question_type->value ?? BookingQuestionType::ShortText->value;
+        $this->question_is_required = $question->is_required ?? false;
+        $this->question_choices = implode("\n", $question->choices ?? []);
+
+        Flux::modal('question-form')->show();
+    }
+
+    /**
+     * Save the question form.
+     */
+    public function saveQuestion(SaveBookingQuestionAction $questions): void
+    {
+        $input = [
+            'label' => $this->question_label,
+            'question_type' => $this->question_type,
+            'is_required' => $this->question_is_required,
+            'choices' => $this->question_type === BookingQuestionType::Choice->value ? $this->question_choices : null,
+        ];
+
+        $this->withPrefixedErrors('question_', fn () => $this->question_id === null
+            ? $questions->add(Auth::user(), $this->current(), $input)
+            : $questions->update(Auth::user(), $this->current()->bookingQuestions()->findOrFail($this->question_id), $input));
+
+        $this->reset('question_id', 'question_label', 'question_type', 'question_is_required', 'question_choices');
+        unset($this->questions);
+        Flux::modals()->close();
+        Flux::toast(variant: 'success', text: __('Question saved.'));
+    }
+
+    /**
+     * Stop asking one of the listing's questions.
+     */
+    public function removeQuestion(SaveBookingQuestionAction $questions, int $id): void
+    {
+        $questions->remove(Auth::user(), $this->current()->bookingQuestions()->findOrFail($id));
+
+        unset($this->questions);
+        Flux::toast(variant: 'success', text: __('Question removed.'));
+    }
+
+    /**
      * Add the chosen file to the gallery as soon as it is uploaded.
      */
     public function updatedUpload(): void
@@ -423,6 +493,17 @@ new #[Title('Listing')] class extends Component {
     public function options(): Collection
     {
         return $this->listing?->options()->get() ?? new Collection;
+    }
+
+    /**
+     * Get what the listing asks the guest when they book, in order.
+     *
+     * @return Collection<int, BookingQuestion>
+     */
+    #[Computed]
+    public function questions(): Collection
+    {
+        return $this->listing?->bookingQuestions()->get() ?? new Collection;
     }
 
     /**
@@ -727,6 +808,58 @@ new #[Title('Listing')] class extends Component {
         </section>
 
         <section class="flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <flux:heading size="lg" level="2">{{ __('Booking questions') }}</flux:heading>
+                    <flux:text class="mt-1">{{ __('What the guest is asked when they book, such as a passport number or a T-shirt size.') }}</flux:text>
+                </div>
+
+                @if ($this->canEdit)
+                    <flux:button size="sm" icon="plus" wire:click="openQuestion">{{ __('Add question') }}</flux:button>
+                @endif
+            </div>
+
+            <flux:table>
+                <flux:table.columns>
+                    <flux:table.column>{{ __('Question') }}</flux:table.column>
+                    <flux:table.column class="max-sm:hidden">{{ __('Answer') }}</flux:table.column>
+                    <flux:table.column></flux:table.column>
+                </flux:table.columns>
+
+                <flux:table.rows>
+                    @forelse ($this->questions as $question)
+                        <flux:table.row :key="$question->id">
+                            <flux:table.cell class="whitespace-normal">
+                                <span class="font-medium">{{ $loop->iteration }}. {{ $question->label }}</span>
+                                @if ($question->is_required)
+                                    <flux:badge color="zinc" size="sm" inset="top bottom">{{ __('Required') }}</flux:badge>
+                                @endif
+                            </flux:table.cell>
+                            <flux:table.cell class="max-sm:hidden whitespace-normal">
+                                {{ $question->question_type->label() }}
+                                @if ($question->question_type === BookingQuestionType::Choice)
+                                    <flux:text size="sm">{{ implode(' · ', $question->choices ?? []) }}</flux:text>
+                                @endif
+                            </flux:table.cell>
+                            <flux:table.cell align="end">
+                                @if ($this->canEdit)
+                                    <div class="flex justify-end gap-1">
+                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="openQuestion({{ $question->id }})">{{ __('Edit') }}</flux:button>
+                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="removeQuestion({{ $question->id }})" wire:confirm="{{ __('Stop asking this question? Answers already given stay on their bookings.') }}">{{ __('Remove') }}</flux:button>
+                                    </div>
+                                @endif
+                            </flux:table.cell>
+                        </flux:table.row>
+                    @empty
+                        <flux:table.row>
+                            <flux:table.cell colspan="3" class="py-8 text-center">{{ __('No questions. The guest is asked only for the dates and who is travelling.') }}</flux:table.cell>
+                        </flux:table.row>
+                    @endforelse
+                </flux:table.rows>
+            </flux:table>
+        </section>
+
+        <section class="flex flex-col gap-4">
             <div>
                 <flux:heading size="lg" level="2">{{ __('Gallery') }}</flux:heading>
                 <flux:text class="mt-1">{{ __('Images, a video or a PDF brochure. The featured image leads the listing in the app.') }}</flux:text>
@@ -794,6 +927,37 @@ new #[Title('Listing')] class extends Component {
                     </flux:modal.close>
 
                     <flux:button type="submit" variant="primary">{{ __('Save stop') }}</flux:button>
+                </div>
+            </form>
+        </flux:modal>
+
+        <flux:modal name="question-form" class="md:w-[32rem]">
+            <form wire:submit="saveQuestion" class="space-y-6">
+                <div>
+                    <flux:heading size="lg">{{ $question_id ? __('Change this question') : __('Add a question') }}</flux:heading>
+                    <flux:text class="mt-2">{{ __('Asked when the guest books. Answers already given keep the wording they were asked in.') }}</flux:text>
+                </div>
+
+                <flux:input wire:model="question_label" :label="__('Question')" :placeholder="__('Passport number')" required />
+
+                <flux:select wire:model.live="question_type" :label="__('Answer')">
+                    @foreach (BookingQuestionType::cases() as $type)
+                        <flux:select.option :value="$type->value">{{ $type->label() }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                @if ($question_type === BookingQuestionType::Choice->value)
+                    <flux:textarea wire:model="question_choices" :label="__('Choices')" :description="__('One per line, at least two.')" rows="4" required />
+                @endif
+
+                <flux:switch wire:model="question_is_required" :label="__('The guest must answer')" />
+
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close>
+                        <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                    </flux:modal.close>
+
+                    <flux:button type="submit" variant="primary">{{ __('Save question') }}</flux:button>
                 </div>
             </form>
         </flux:modal>

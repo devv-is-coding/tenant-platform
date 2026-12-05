@@ -49,6 +49,7 @@ use Illuminate\Support\Carbon;
  * @property-read HotelProfile|null $hotelProfile
  * @property-read Collection<int, Review> $reviews
  * @property-read Collection<int, WishlistItem> $wishlistItems
+ * @property-read Collection<int, BookingQuestion> $bookingQuestions
  */
 #[Fillable([
     'item_type',
@@ -146,6 +147,17 @@ class Item extends Model
     public function options(): HasMany
     {
         return $this->hasMany(Option::class)->orderBy('id');
+    }
+
+    /**
+     * Get what the listing asks the guest when they book it, in the order
+     * they are asked (CP-10).
+     *
+     * @return HasMany<BookingQuestion, $this>
+     */
+    public function bookingQuestions(): HasMany
+    {
+        return $this->hasMany(BookingQuestion::class)->orderBy('sequence');
     }
 
     /**

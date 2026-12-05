@@ -23,12 +23,13 @@ use Stripe\Exception\ApiErrorException;
 
 /*
 | One booking at the desk (TS-4): its three statuses (the manager's
-| decision, the money, whether the guest came), its lines, what was paid and
-| refunded, and the balance. Staff take cash or a bank transfer against it,
-| never more than is owed, or make a Stripe link for the guest to pay it by
-| card (StripePayments), and mark by hand that the guest checked in, was
-| served or never came: how a booking completes without QR check-in, which
-| a review needs.
+| decision, the money, whether the guest came), its lines with the guest's
+| answers to each listing's booking questions (CP-10, masked like the
+| customer's details), what was paid and refunded, and the balance. Staff
+| take cash or a bank transfer against it, never more than is owed, or make a
+| Stripe link for the guest to pay it by card (StripePayments), and mark by
+| hand that the guest checked in, was served or never came: how a booking
+| completes without QR check-in.
 |
 | Recording a payment needs Bookings; marking whether the guest came and
 | reading never do. PaymentService and FulfilmentService check every rule
@@ -177,7 +178,7 @@ new #[Title('Booking')] class extends Component {
     #[Computed]
     public function booking(): Booking
     {
-        return Booking::query()->with(['lines', 'refunds'])->findOrFail($this->booking_id);
+        return Booking::query()->with(['lines.answers', 'refunds'])->findOrFail($this->booking_id);
     }
 
     /**
@@ -310,6 +311,17 @@ new #[Title('Booking')] class extends Component {
                         <flux:table.cell class="whitespace-normal">
                             <span class="font-medium">{{ $line->item_name }}</span>
                             <flux:text size="sm">{{ $line->option_name }}</flux:text>
+
+                            @if ($line->answers->isNotEmpty())
+                                <dl class="mt-2 space-y-1" data-test="answers">
+                                    @foreach ($line->answers as $answer)
+                                        <div wire:key="answer-{{ $answer->id }}">
+                                            <dt class="text-sm text-zinc-500 dark:text-zinc-400">{{ $answer->question_label }}</dt>
+                                            <dd class="text-sm whitespace-pre-line"><x-tenant.masked>{{ $answer->display() }}</x-tenant.masked></dd>
+                                        </div>
+                                    @endforeach
+                                </dl>
+                            @endif
                         </flux:table.cell>
                         <flux:table.cell class="max-sm:hidden">
                             @if ($line->starts_on)
