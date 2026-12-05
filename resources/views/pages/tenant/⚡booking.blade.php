@@ -10,6 +10,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Fulfilment\FulfilmentService;
 use App\Services\Payment\PaymentService;
+use App\Services\Payment\StripeGateway;
 use App\ValueObjects\Money;
 use Flux\Flux;
 use Illuminate\Support\Carbon;
@@ -18,12 +19,14 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Stripe\Exception\ApiErrorException;
 
 /*
 | One booking at the desk (TS-4): its three statuses (the manager's
 | decision, the money, whether the guest came), its lines, what was paid and
 | refunded, and the balance. Staff take cash or a bank transfer against it,
-| never more than is owed, and mark by hand that the guest checked in, was
+| never more than is owed, or make a Stripe link for the guest to pay it by
+| card (StripePayments), and mark by hand that the guest checked in, was
 | served or never came: how a booking completes without QR check-in, which
 | a review needs.
 |
@@ -44,6 +47,11 @@ new #[Title('Booking')] class extends Component {
     public int $method = 1;
 
     public string $paid_on = '';
+
+    /**
+     * The card payment link last made for the booking, shown to copy.
+     */
+    public string $payment_link = '';
 
     /**
      * Mount the component on one of the agency's bookings.
@@ -95,6 +103,35 @@ new #[Title('Booking')] class extends Component {
         unset($this->booking, $this->payments);
         Flux::modals()->close();
         Flux::toast(variant: 'success', text: __(':amount recorded as :reference.', ['amount' => $payment->amount->format(), 'reference' => $payment->reference]));
+    }
+
+    /**
+     * Make (or reuse) the Stripe page where the guest pays what is still
+     * owed by card, and show its link to copy and send (CP-2: a walk-in can
+     * be sent one straight away). Money counts only once Stripe's webhook
+     * says it arrived.
+     */
+    public function makePaymentLink(StripeGateway $stripe): void
+    {
+        $booking = $this->booking;
+        $this->authorize('sendPaymentLink', $booking);
+        $this->resetErrorBag();
+
+        try {
+            $this->payment_link = $stripe->balanceInvoiceUrl($booking);
+        } catch (InvalidArgumentException) {
+            $this->addError('booking', __(':reference takes no card payment now: it is closed, or nothing is owed.', ['reference' => $booking->reference]));
+
+            return;
+        } catch (ApiErrorException $refused) {
+            report($refused);
+            Flux::toast(variant: 'danger', text: __('Stripe did not make the link. Try again in a moment, or take the payment another way.'));
+
+            return;
+        }
+
+        unset($this->booking);
+        Flux::modal('payment-link')->show();
     }
 
     /**
@@ -185,6 +222,9 @@ new #[Title('Booking')] class extends Component {
             @if ($this->takesPayments)
                 @can('recordPayment', $this->booking)
                     <flux:button variant="primary" icon="banknotes" wire:click="openPayment">{{ __('Record payment') }}</flux:button>
+                @endcan
+                @can('sendPaymentLink', $this->booking)
+                    <flux:button icon="credit-card" wire:click="makePaymentLink">{{ __('Card payment link') }}</flux:button>
                 @endcan
             @endif
 
@@ -340,6 +380,25 @@ new #[Title('Booking')] class extends Component {
             </flux:table>
         </section>
     @endif
+
+    @can('sendPaymentLink', $this->booking)
+    <flux:modal name="payment-link" class="md:w-[32rem]">
+        <div class="space-y-6">
+            <div>
+                <flux:heading size="lg">{{ __('Card payment link for :reference', ['reference' => $this->booking->reference]) }}</flux:heading>
+                <flux:text class="mt-2"><x-tenant.masked>{{ __('Send it to the guest. It asks for :balance, what is still owed, and stays open for :days days; the booking shows the payment once Stripe confirms it.', ['balance' => $this->booking->balance()->format(), 'days' => StripeGateway::DAYS_UNTIL_DUE]) }}</x-tenant.masked></flux:text>
+            </div>
+
+            <flux:input :value="$payment_link" :label="__('Link')" readonly copyable />
+
+            <div class="flex justify-end">
+                <flux:modal.close>
+                    <flux:button variant="ghost">{{ __('Done') }}</flux:button>
+                </flux:modal.close>
+            </div>
+        </div>
+    </flux:modal>
+    @endcan
 
     @can('recordPayment', $this->booking)
     <flux:modal name="record-payment" class="md:w-[28rem]">

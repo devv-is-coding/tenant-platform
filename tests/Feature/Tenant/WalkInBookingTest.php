@@ -1,0 +1,102 @@
+<?php
+
+use App\Enums\BookingApprovalStatus;
+use App\Enums\PlanTier;
+use App\Enums\Role;
+use App\Models\Booking;
+use App\Models\Option;
+use App\Models\Tenant;
+use App\Models\User;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+
+use function Pest\Laravel\actingAs;
+use function Pest\Laravel\travelTo;
+
+/**
+ * Open the walk-in booking wizard as the user, from within the agency.
+ */
+function walkInDesk(Tenant $tenant, User $user): Testable
+{
+    tenancy()->initialize($tenant);
+
+    return Livewire::actingAs($user)->test('pages::tenant.new-booking');
+}
+
+test('staff open the walk-in booking on the agency\'s domain', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+
+    actingAs(User::factory()->role(Role::Staff)->for($tenant)->create())
+        ->get("http://{$tenant->id}.localhost/bookings/new")
+        ->assertSee('Who is the guest?');
+});
+
+test('without Bookings in its plan the agency cannot book for a walk-in guest', function () {
+    $tenant = tenantOnDomain(tier: null);
+
+    actingAs(User::factory()->role(Role::Staff)->for($tenant)->create())
+        ->get("http://{$tenant->id}.localhost/bookings/new")
+        ->assertForbidden();
+});
+
+test('staff register a new guest and book them a room, approved at once, then go on to the booking', function () {
+    travelTo('2026-12-01 09:00:00');
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $room = withinTenant($tenant, fn (): Option => bookableRoom(2));
+
+    $desk = walkInDesk($tenant, $staff)
+        ->set(['guest_mode' => 'new', 'first_name' => 'Ana', 'last_name' => 'Cruz', 'email' => 'ana.cruz@example.com'])
+        ->call('nextStep')
+        ->set(['option_id' => $room->id, 'quantity' => '1'])
+        ->call('nextStep')
+        ->set(['starts_on' => '2026-12-10', 'ends_on' => '2026-12-13', 'adults' => '2'])
+        ->call('nextStep')
+        ->assertSee('₱597.00')
+        ->call('nextStep');
+
+    $booking = Booking::query()->with('lines')->sole();
+    $guest = User::query()->where('email', 'ana.cruz@example.com')->sole();
+    $desk->assertRedirectToRoute('tenant.bookings.show', ['booking' => $booking->id]);
+    expect($booking->only(['customer_id', 'approval_status', 'approved_by']))->toBe(['customer_id' => $guest->id, 'approval_status' => BookingApprovalStatus::Approved, 'approved_by' => $staff->id]);
+    expect($booking->lines->sole()->only(['quantity', 'nights', 'adults']))->toBe(['quantity' => 1, 'nights' => 3, 'adults' => 2]);
+});
+
+test('an agency\'s customer is booked a tour seat, which departs on the tour\'s own dates', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $customer = User::factory()->role(Role::Customer)->for($tenant)->create(['first_name' => 'Beatriz', 'last_name' => 'Alonzo']);
+    $seat = withinTenant($tenant, fn (): Option => seatOnTour());
+
+    walkInDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create())
+        ->set('customer_search', 'Beatriz')
+        ->assertSee($customer->email)
+        ->set('customer_id', $customer->id)
+        ->call('nextStep')
+        ->set(['option_id' => $seat->id, 'quantity' => '2'])
+        ->call('nextStep')
+        ->assertSee('Departs with the tour')
+        ->call('nextStep')
+        ->call('nextStep')
+        ->assertHasNoErrors();
+
+    expect(Booking::query()->sole()->only(['customer_id', 'approval_status']))->toBe(['customer_id' => $customer->id, 'approval_status' => BookingApprovalStatus::Approved]);
+});
+
+test('a booking the stock cannot cover stops at the dates, before the guest is registered or anything booked', function () {
+    travelTo('2026-12-01 09:00:00');
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $room = withinTenant($tenant, fn (): Option => bookableRoom(1));
+
+    $desk = walkInDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create())
+        ->set(['guest_mode' => 'new', 'first_name' => 'Ana', 'last_name' => 'Cruz', 'email' => 'ana.cruz@example.com'])
+        ->call('nextStep')
+        ->set(['option_id' => $room->id, 'quantity' => '2'])
+        ->call('nextStep')
+        ->set(['starts_on' => '2026-12-10', 'ends_on' => '2026-12-12'])
+        ->call('nextStep')
+        ->assertSet('step', 3);
+
+    expect($desk->errors()->first('availability'))->toBe('Only 1 of Room 101 left for these dates.');
+    expect(User::query()->where('email', 'ana.cruz@example.com')->exists())->toBeFalse();
+    expect(Booking::query()->count())->toBe(0);
+});

@@ -30,11 +30,33 @@ class BookingPolicy extends AgencyPolicy
 
     /**
      * Get the plan feature one ability needs: cancelling and marking whether
-     * the guest came need none.
+     * the guest came need none; a card payment link needs StripePayments.
      */
     protected function featureFor(string $ability): ?PlanFeature
     {
-        return in_array($ability, ['cancel', 'markFulfilment'], true) ? null : $this->feature();
+        return match ($ability) {
+            'cancel', 'markFulfilment' => null,
+            'sendPaymentLink' => PlanFeature::StripePayments,
+            default => $this->feature(),
+        };
+    }
+
+    /**
+     * Determine whether the user can register a walk-in guest and book for
+     * them at the desk (CP-2).
+     */
+    public function createAtDesk(User $user): bool
+    {
+        return $this->isStaffOfCurrentAgency($user);
+    }
+
+    /**
+     * Determine whether the user can make a card payment link for what a
+     * booking still owes.
+     */
+    public function sendPaymentLink(User $user, Booking $booking): bool
+    {
+        return $this->isStaffOfCurrentAgency($user);
     }
 
     /**

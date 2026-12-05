@@ -13,6 +13,7 @@ use App\Models\User;
 use App\ValueObjects\Money;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Stripe\Exception\InvalidRequestException;
 
 use function Pest\Laravel\actingAs;
 
@@ -117,4 +118,56 @@ test('without Bookings in its plan staff cannot take a payment, but can still ma
         ->assertForbidden();
 
     expect($booking->fresh()?->fulfilment_status)->toBe(FulfilmentStatus::NoShow);
+});
+
+test('staff make a card link for what is still owed, and are shown it to copy', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $booking = withinTenant($tenant, fn (): Booking => approvedBookingOf599());
+    $sent = fakeStripe([
+        'POST /v1/customers' => ['id' => 'cus_new', 'object' => 'customer'],
+        'POST /v1/invoices' => ['id' => 'in_new', 'object' => 'invoice', 'status' => 'draft'],
+        'POST /v1/invoiceitems' => ['id' => 'ii_new', 'object' => 'invoiceitem'],
+        'POST /v1/invoices/in_new/finalize' => ['id' => 'in_new', 'object' => 'invoice', 'status' => 'open', 'amount_remaining' => 59900, 'hosted_invoice_url' => 'https://invoice.stripe.com/i/in_new'],
+    ]);
+
+    bookingDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), $booking)
+        ->call('makePaymentLink')
+        ->assertSet('payment_link', 'https://invoice.stripe.com/i/in_new')
+        ->assertDispatched('modal-show', name: 'payment-link');
+
+    expect(collect($sent->getArrayCopy())->firstWhere(0, 'POST /v1/invoiceitems')[2]['amount'])->toBe(59900);
+});
+
+test('a booking with nothing owed gets no card link, and Stripe is not asked', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $booking = withinTenant($tenant, fn (): Booking => approvedBookingOf599());
+    takeCash($tenant, $booking, '599.00', $staff);
+    $sent = fakeStripe();
+
+    $desk = bookingDesk($tenant, $staff, $booking)->call('makePaymentLink');
+
+    expect($desk->errors()->first('booking'))->toBe('DGTE-2026-0599 takes no card payment now: it is closed, or nothing is owed.');
+    expect($sent->count())->toBe(0);
+});
+
+test('without Card payments in its plan the desk offers no card link', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $booking = withinTenant($tenant, fn (): Booking => approvedBookingOf599());
+
+    bookingDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), $booking)
+        ->assertDontSee('Card payment link')
+        ->call('makePaymentLink')
+        ->assertForbidden();
+});
+
+test('when Stripe refuses, the desk says so and keeps no link', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $booking = withinTenant($tenant, fn (): Booking => approvedBookingOf599());
+    fakeStripe(['POST /v1/customers' => fn (): array => throw InvalidRequestException::factory('No such customer')]);
+
+    bookingDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), $booking)
+        ->call('makePaymentLink')
+        ->assertSet('payment_link', '')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === 'Stripe did not make the link. Try again in a moment, or take the payment another way.');
 });
