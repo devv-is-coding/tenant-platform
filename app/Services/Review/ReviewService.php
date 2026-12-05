@@ -14,8 +14,11 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Booking-gated reviews, ported from the legacy `feedbacks` (P19): a customer
- * reviews an item on their own booking once the guest was served and the
- * booking paid in full, once per booking. Approved on arrival, faithful to
+ * reviews an item on their own booking once it is paid in full, once per
+ * booking, whether or not the trip has happened yet (CP-7, the capstone's
+ * `FeedbackService`: Paid or Refunded). A booking that was cancelled,
+ * rejected or expired cannot be reviewed unless money went back on it: a
+ * refunded booking can, as in the capstone. Approved on arrival, faithful to
  * the legacy; staff moderate after the fact (TM-4): hide, approve again,
  * feature, delete.
  *
@@ -199,12 +202,15 @@ class ReviewService
             throw ValidationException::withMessages(['booking' => __('That booking is not yours.')]);
         }
 
-        if (! $booking->fulfilment_status->allowsReview()) {
-            throw ValidationException::withMessages(['booking' => __(':reference can be reviewed once it is completed.', ['reference' => $booking->reference])]);
-        }
-
         if (! $booking->isPaidInFull()) {
             throw ValidationException::withMessages(['booking' => __(':reference can be reviewed once it is paid in full.', ['reference' => $booking->reference])]);
+        }
+
+        if (! $booking->approval_status->isActive() && $booking->amount_refunded_minor === 0) {
+            throw ValidationException::withMessages(['booking' => __(':reference was :status, so it cannot be reviewed.', [
+                'reference' => $booking->reference,
+                'status' => mb_strtolower($booking->approval_status->label()),
+            ])]);
         }
 
         if (! $booking->lines()->where('item_id', $item->id)->exists()) {
