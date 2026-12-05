@@ -23,7 +23,6 @@ use Illuminate\Support\Carbon;
  * @property string $locale
  * @property int $booking_hold_minutes
  * @property int $deposit_percentage
- * @property int $cancellation_window_hours
  * @property string $default_check_in_time
  * @property string $default_check_out_time
  * @property bool $requires_listing_approval
@@ -42,7 +41,6 @@ use Illuminate\Support\Carbon;
     'locale',
     'booking_hold_minutes',
     'deposit_percentage',
-    'cancellation_window_hours',
     'default_check_in_time',
     'default_check_out_time',
     'requires_listing_approval',
@@ -84,7 +82,6 @@ class Settings extends Model
         return [
             'booking_hold_minutes' => 'integer',
             'deposit_percentage' => 'integer',
-            'cancellation_window_hours' => 'integer',
             'requires_listing_approval' => 'boolean',
         ];
     }

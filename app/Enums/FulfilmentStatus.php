@@ -31,14 +31,4 @@ enum FulfilmentStatus: int
             self::NoShow => __('No show'),
         };
     }
-
-    /**
-     * Determine if the guest may still submit a review.
-     *
-     * Reviews are booking-gated: the guest must have actually been served.
-     */
-    public function allowsReview(): bool
-    {
-        return $this === self::Completed;
-    }
 }

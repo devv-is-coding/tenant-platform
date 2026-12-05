@@ -67,13 +67,34 @@ test('a tour is written as a draft with its profile, its lists one entry per lin
     ]);
 });
 
-test('a second listing of the same name gets its own slug', function () use ($validTour) {
+test('a deleted listing\'s name is free again, and the new listing gets its own slug', function () use ($validTour) {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $first = writeListing($tenant, ItemType::Tour, $validTour);
+    withinTenant($tenant, fn () => $first->delete());
 
-    writeListing($tenant, ItemType::Tour, $validTour);
     $second = writeListing($tenant, ItemType::Tour, $validTour);
 
     expect($second->slug)->toBe('hokkaido-winter-tour-2');
+});
+
+test('a name another live listing has is refused, whatever its case', function () use ($validTour) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    writeListing($tenant, ItemType::Tour, $validTour);
+
+    $errors = listingErrors(fn () => writeListing($tenant, ItemType::Tour, [...$validTour, 'name' => ' HOKKAIDO winter tour ']));
+
+    expect($errors['name'] ?? null)->toBe(['Another listing is already called that. Give this one a name of its own.'])
+        ->and(withinTenant($tenant, fn (): int => Item::query()->count()))->toBe(1);
+});
+
+test('a listing being changed keeps its own name', function () use ($validTour) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $tour = writeListing($tenant, ItemType::Tour, $validTour, $staff);
+
+    $changed = withinTenant($tenant, fn (): Item => app(SaveListingAction::class)->update($staff, $tour, [...$validTour, 'description' => 'Now with skiing.']));
+
+    expect($changed->only(['name', 'description']))->toBe(['name' => 'Hokkaido Winter Tour', 'description' => 'Now with skiing.']);
 });
 
 test('each type is validated by its own rules', function (ItemType $type, array $input, array $expected) {

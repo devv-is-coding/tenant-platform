@@ -51,6 +51,7 @@ use Illuminate\Support\Carbon;
  * @property-read Booking|null $booking
  * @property-read Option|null $option
  * @property-read Collection<int, InventoryAllocation> $allocations
+ * @property-read Collection<int, BookingAnswer> $answers
  */
 #[Fillable([
     'booking_id',
@@ -121,5 +122,16 @@ class BookingLine extends Model
     public function allocations(): HasMany
     {
         return $this->hasMany(InventoryAllocation::class);
+    }
+
+    /**
+     * Get the guest's answers to the listing's booking questions, in the
+     * order they were asked (CP-10).
+     *
+     * @return HasMany<BookingAnswer, $this>
+     */
+    public function answers(): HasMany
+    {
+        return $this->hasMany(BookingAnswer::class)->orderBy('id');
     }
 }

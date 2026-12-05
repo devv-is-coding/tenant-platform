@@ -85,6 +85,15 @@ class ItemPolicy extends AgencyPolicy
     }
 
     /**
+     * Determine whether the user can delete a listing, whatever its status
+     * (CP-5, as in the capstone).
+     */
+    public function delete(User $user, Item $item): bool
+    {
+        return $this->isStaffOfCurrentAgency($user);
+    }
+
+    /**
      * Determine whether the user can place a tour's stops on the map.
      */
     public function mapStops(User $user, Item $item): bool

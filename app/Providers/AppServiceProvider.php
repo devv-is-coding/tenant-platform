@@ -41,6 +41,7 @@ use Illuminate\Validation\Rules\Password;
 use Laravel\Cashier\Cashier;
 use Laravel\Passkeys\Passkeys;
 use Laravel\Sanctum\Sanctum;
+use Livewire\Blaze\Blaze;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -69,6 +70,22 @@ class AppServiceProvider extends ServiceProvider
         $this->configureCentralAuthModels();
         $this->configureMorphMap();
         $this->configurePlanFeatureGates();
+        $this->configureComponentCompilation();
+    }
+
+    /**
+     * Compile the app's own anonymous Blade components with Blaze, as Flux's
+     * already are. Every signed-in page renders the navigation twice (desktop
+     * and mobile drawer), a dozen links each; compiled, the dashboard served
+     * about 6% more requests a second under a CPU-bound load (TA-35). The
+     * notification bell is a Livewire component, not a Blade one, so Blaze
+     * leaves it alone.
+     */
+    protected function configureComponentCompilation(): void
+    {
+        Blaze::optimize()
+            ->in(resource_path('views/components'))
+            ->in(resource_path('views/components/⚡notification-bell.blade.php'), compile: false);
     }
 
     /**

@@ -7,9 +7,9 @@ use App\Models\Review;
 use App\Models\User;
 
 /**
- * Review moderation (TM-4): the agency's Managers and its Admin see its
- * customers' reviews, hide one, show a hidden one again, and feature or stop
- * featuring one. Staff never moderate.
+ * Review moderation (TM-4): the agency's staff, its Managers and its Admin
+ * see its customers' reviews, hide one, show a hidden one again, and feature
+ * or stop featuring one. Staff moderate too, as in the capstone (CP-4).
  *
  * Showing a review and featuring one need Reviews. Hiding a review and taking
  * it off the featured spot are never gated, so a downgraded agency can still
@@ -45,7 +45,7 @@ class ReviewPolicy extends AgencyPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $this->isDeciderOfCurrentAgency($user);
+        return $this->isStaffOfCurrentAgency($user);
     }
 
     /**
@@ -53,7 +53,7 @@ class ReviewPolicy extends AgencyPolicy
      */
     public function showReview(User $user, Review $review): bool
     {
-        return $this->isDeciderOfCurrentAgency($user);
+        return $this->isStaffOfCurrentAgency($user);
     }
 
     /**
@@ -62,7 +62,7 @@ class ReviewPolicy extends AgencyPolicy
      */
     public function hideReview(User $user, Review $review): bool
     {
-        return $this->isDeciderOfCurrentAgency($user);
+        return $this->isStaffOfCurrentAgency($user);
     }
 
     /**
@@ -70,7 +70,7 @@ class ReviewPolicy extends AgencyPolicy
      */
     public function featureReview(User $user, Review $review): bool
     {
-        return $this->isDeciderOfCurrentAgency($user);
+        return $this->isStaffOfCurrentAgency($user);
     }
 
     /**
@@ -78,6 +78,6 @@ class ReviewPolicy extends AgencyPolicy
      */
     public function unfeatureReview(User $user, Review $review): bool
     {
-        return $this->isDeciderOfCurrentAgency($user);
+        return $this->isStaffOfCurrentAgency($user);
     }
 }

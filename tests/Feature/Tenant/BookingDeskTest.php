@@ -1,11 +1,14 @@
 <?php
 
 use App\Enums\BookingPaymentStatus;
+use App\Enums\BookingQuestionType;
 use App\Enums\FulfilmentStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PlanTier;
 use App\Enums\Role;
+use App\Enums\TenantStatus;
 use App\Models\Booking;
+use App\Models\BookingAnswer;
 use App\Models\CheckIn;
 use App\Models\Payment;
 use App\Models\Tenant;
@@ -169,5 +172,20 @@ test('when Stripe refuses, the desk says so and keeps no link', function () {
     bookingDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), $booking)
         ->call('makePaymentLink')
         ->assertSet('payment_link', '')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === 'Stripe did not make the link. Try again in a moment, or take the payment another way.');
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $event === 'toast-show' && $params['slots']['text'] === 'Stripe did not make the link. Try again in a moment, or take the payment another way.');
 });
+
+test('the booking shows what the guest answered, under the line they answered it for, but a closed agency\'s hides the answers', function (TenantStatus $status, bool $answersShown) {
+    $tenant = tenantOnDomain($status, PlanTier::Basic);
+    $booking = withinTenant($tenant, fn (): Booking => BookingAnswer::factory()
+        ->create(['question_label' => 'Travel insurance?', 'question_type' => BookingQuestionType::YesNo, 'value' => 'yes'])
+        ->line->booking);
+
+    $desk = bookingDesk($tenant, User::factory()->role(Role::Manager)->for($tenant)->create(), $booking)
+        ->assertSee('Travel insurance?');
+
+    $answersShown ? $desk->assertSeeInOrder(['Travel insurance?', 'Yes']) : $desk->assertDontSee('Yes');
+})->with([
+    'an active agency' => [TenantStatus::Active, true],
+    'a closed agency' => [TenantStatus::Closed, false],
+]);

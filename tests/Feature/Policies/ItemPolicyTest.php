@@ -111,3 +111,16 @@ test('placing a tour\'s stops on the map needs Itinerary map, works on a publish
     expect($onBasic->message())->toBe('Itinerary map is available on Advanced.')
         ->and([$publishedTour, $visa])->toBe([true, false]);
 });
+
+test('any of the agency\'s staff deletes a listing, whatever its status; customers do not', function (Role $role, bool $deletes) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $user = User::factory()->role($role)->for($tenant)->create();
+    $published = withinTenant($tenant, fn (): Item => Item::factory()->published()->create());
+
+    expect(withinTenant($tenant, fn (): bool => Gate::forUser($user)->allows('delete', $published)))->toBe($deletes);
+})->with([
+    'admin' => [Role::Admin, true],
+    'manager' => [Role::Manager, true],
+    'staff' => [Role::Staff, true],
+    'customer' => [Role::Customer, false],
+]);

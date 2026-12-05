@@ -6,7 +6,8 @@ name: stack
 # services pass, and the app stays within its performance budgets.
 #
 # Each push to main uploads its performance results, which pull requests
-# compare themselves with.
+# compare themselves with. The agency pages are judged against the central
+# homepage of the same run, since the runner's own speed swings about 2x.
 
 on:
   push:
@@ -159,25 +160,27 @@ jobs:
         continue-on-error: true
         run: npx --yes "@lhci/cli@$LHCI_VERSION" autorun --config=tests/Performance/lighthouserc.cjs
 
-      - name: Fetch main's last results
+      # Main's latest results, whether or not that run held its budgets: only
+      # passing runs once meant comparing with ever older numbers (TA-35).
+      - name: Fetch main's latest results
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow stack.yml --branch main --event push \
-            --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          if [ -n "$run_id" ]; then
-            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name performance-results --dir baseline \
-              || echo "Run $run_id has no performance results."
-          else
-            echo "No successful run on main yet."
-          fi
+          for run_id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow stack.yml --branch main --event push \
+            --limit 10 --json databaseId,conclusion --jq '.[] | select(.conclusion == "success" or .conclusion == "failure") | .databaseId'); do
+            if gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name performance-results --dir baseline; then
+              echo "Comparing with main's run $run_id."
+              exit 0
+            fi
+          done
+          echo "No run on main with performance results yet."
 
-      - name: Compare with main
-        id: compare
+      - name: Judge the agency pages
+        id: judge
         if: ${{ !cancelled() && hashFiles('tests/Performance/results/summary.json') != '' }}
         continue-on-error: true
-        run: node tests/Performance/compare-with-main.mjs tests/Performance/results baseline
+        run: node tests/Performance/judge-load-test.mjs tests/Performance/results baseline
 
       - name: Keep the results
         if: ${{ !cancelled() }}
@@ -198,7 +201,7 @@ jobs:
         env:
           LOAD: ${{ steps.load.outcome }}
           LIGHTHOUSE: ${{ steps.lighthouse.outcome }}
-          COMPARE: ${{ steps.compare.outcome }}
+          JUDGE: ${{ steps.judge.outcome }}
         run: |
-          echo "load test: $LOAD, Lighthouse: $LIGHTHOUSE, compared with main: $COMPARE"
-          [ "$LOAD" = success ] && [ "$LIGHTHOUSE" = success ] && [ "$COMPARE" != failure ]
+          echo "load test: $LOAD, Lighthouse: $LIGHTHOUSE, agency pages: $JUDGE"
+          [ "$LOAD" = success ] && [ "$LIGHTHOUSE" = success ] && [ "$JUDGE" != failure ]

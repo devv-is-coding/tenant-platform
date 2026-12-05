@@ -5,7 +5,9 @@ namespace App\Services\Booking;
 use App\ValueObjects\DateRange;
 
 /**
- * One line a booking asks for: an option, how many, and for a room the stay.
+ * One line a booking asks for: an option, how many, for a room the stay, and
+ * the guest's answers to the listing's booking questions, keyed by question id
+ * (CP-10).
  *
  * The option is named by its id and looked up again inside the agency taking
  * the booking, so an option of another agency can never be booked through it.
@@ -20,5 +22,7 @@ final readonly class BookingDraftLine
         public ?DateRange $stay = null,
         public int $adults = 1,
         public int $kids = 0,
+        /** @var array<int|string, mixed> */
+        public array $answers = [],
     ) {}
 }

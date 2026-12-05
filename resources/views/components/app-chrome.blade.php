@@ -11,6 +11,11 @@
         $homeRoute === 'admin.dashboard' => __('Platform console'),
         default => config('app.name'),
     };
+
+    // The top bar's and the mobile drawer's navigation, built once and cached
+    // by everything that decides them (RenderedNavigation).
+    $navigation = app(\App\Services\Navigation\RenderedNavigation::class)
+        ->for(auth()->user(), tenancy()->initialized, $homeRoute);
 @endphp
 
 {{--
@@ -49,7 +54,7 @@
         </flux:text>
     @endif
 
-    <x-app-nav />
+    {!! $navigation['bar'] !!}
 
     <flux:spacer />
 
@@ -65,5 +70,5 @@
 </flux:header>
 
 @auth
-    <x-app-nav.mobile :$homeRoute />
+    {!! $navigation['drawer'] !!}
 @endauth

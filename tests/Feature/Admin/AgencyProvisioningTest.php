@@ -45,7 +45,7 @@ test('a failed setup shows its error, and retrying it queues the setup again fro
         ->assertSee(['The agency\'s setup failed', 'Setup failed: Connection refused.'])
         ->call('retryProvisioning')
         ->assertHasNoErrors()
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === "Setting up {$tenant->name} again.")
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $event === 'toast-show' && $params['slots']['text'] === "Setting up {$tenant->name} again.")
         ->assertSee('Setting up the agency\'s database');
 
     expect($tenant->fresh()?->status_reason)->toBeNull();

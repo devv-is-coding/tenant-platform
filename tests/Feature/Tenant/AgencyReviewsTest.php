@@ -40,17 +40,17 @@ function tourWithTwoReviews(): array
     return [$item, $harsh];
 }
 
-test('a manager opens the reviews page on the agency\'s domain; staff are refused', function () {
+test('staff open the reviews page on the agency\'s domain; customers are refused', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Advanced);
 
-    actingAs(User::factory()->role(Role::Manager)->for($tenant)->create())
+    actingAs(User::factory()->role(Role::Staff)->for($tenant)->create())
         ->get("http://{$tenant->id}.localhost/reviews")
         ->assertOk()
         ->assertSee('Reviews');
 
     tenancy()->end();
 
-    actingAs(User::factory()->role(Role::Staff)->for($tenant)->create())
+    actingAs(User::factory()->role(Role::Customer)->for($tenant)->create())
         ->get("http://{$tenant->id}.localhost/reviews")
         ->assertForbidden();
 });

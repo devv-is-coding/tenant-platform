@@ -15,8 +15,8 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 /*
-| Review moderation (TM-4): the agency's Managers and its Admin read what
-| customers wrote, hide a review, show a hidden one again, and feature or stop
+| Review moderation (TM-4): the agency's staff, as well as its Managers and
+| its Admin (CP-4), read what customers wrote, hide a review, show a hidden one again, and feature or stop
 | featuring one. Reviews show on arrival, faithful to the legacy, so this is
 | moderation after the fact. ReviewService keeps each listing's rating true.
 |

@@ -11,6 +11,8 @@ use App\Models\TourProfile;
 use App\Models\User;
 use App\Models\VisaProfile;
 use App\Services\Audit\AuditRecorder;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -76,7 +78,7 @@ class SaveListingAction
     {
         Gate::forUser($actor)->authorize('update', $item);
 
-        $validated = $this->validate($item->item_type, $input);
+        $validated = $this->validate($item->item_type, $input, $item);
 
         return DB::transaction(function () use ($actor, $item, $validated): Item {
             $locked = Item::query()->whereKey($item->id)->lockForUpdate()->firstOrFail();
@@ -101,14 +103,16 @@ class SaveListingAction
 
     /**
      * Get the rules for a listing of the type: the common fields, then the
-     * type's profile.
+     * type's profile. The name is unique among the agency's live listings,
+     * whatever its case (CP-5, the capstone's `item_name_exists`); the
+     * listing being changed keeps its own, and a deleted one's is free.
      *
      * @return array<string, array<int, mixed>>
      */
-    public function rules(ItemType $type): array
+    public function rules(ItemType $type, ?Item $item = null): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255', $this->uniqueNameRule($item)],
             'description' => ['nullable', 'string', 'max:5000'],
             ...match ($type) {
                 ItemType::Tour => [
@@ -144,12 +148,32 @@ class SaveListingAction
      *
      * @throws ValidationException
      */
-    private function validate(ItemType $type, array $input): array
+    private function validate(ItemType $type, array $input, ?Item $item = null): array
     {
-        return Validator::make($input, $this->rules($type), [
+        return Validator::make($input, $this->rules($type, $item), [
             'returns_on.after_or_equal' => __('The tour must return on or after the day it departs.'),
             'processing_days_max.gte' => __('The longest processing time cannot be shorter than the shortest.'),
         ])->validate();
+    }
+
+    /**
+     * Refuse a name another live listing of the agency already has, in any
+     * case.
+     *
+     * @return Closure(string, mixed, Closure(string): mixed): void
+     */
+    private function uniqueNameRule(?Item $item): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($item): void {
+            $taken = Item::query()
+                ->whereRaw('lower(name) = ?', [mb_strtolower(trim((string) $value))])
+                ->when($item, fn (Builder $query, Item $item): Builder => $query->whereKeyNot($item->id))
+                ->exists();
+
+            if ($taken) {
+                $fail(__('Another listing is already called that. Give this one a name of its own.'));
+            }
+        };
     }
 
     /**

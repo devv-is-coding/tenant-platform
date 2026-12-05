@@ -5,9 +5,10 @@ namespace App\Enums;
 /**
  * Backed by the `notifications.notification_type` tinyint column.
  *
- * These are the twelve types the legacy actually sent, ported one for one. The
- * legacy stored them as a varchar, and the column had accumulated typos and
- * junk values alongside the real ones.
+ * The first twelve are the types the legacy actually sent, ported one for one.
+ * The legacy stored them as a varchar, and the column had accumulated typos
+ * and junk values alongside the real ones. The last four are the capstone's
+ * types the legacy never sent (CP-9).
  *
  * Every type fires from a domain event rather than from UI code, and any money
  * in a body is formatted through Money - the legacy shipped a notification
@@ -27,6 +28,10 @@ enum NotificationType: int
     case RefundApproved = 10;
     case RefundRejected = 11;
     case RefundProcessed = 12;
+    case BookingCancelled = 13;
+    case PaymentFailed = 14;
+    case PasswordChanged = 15;
+    case InvoiceSent = 16;
 
     /**
      * Get the human-readable label for the type.
@@ -46,6 +51,10 @@ enum NotificationType: int
             self::RefundApproved => __('Refund approved'),
             self::RefundRejected => __('Refund rejected'),
             self::RefundProcessed => __('Refund processed'),
+            self::BookingCancelled => __('Booking cancelled'),
+            self::PaymentFailed => __('Payment failed'),
+            self::PasswordChanged => __('Password changed'),
+            self::InvoiceSent => __('Invoice sent'),
         };
     }
 }

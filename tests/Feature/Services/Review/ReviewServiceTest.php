@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\AuditAction;
+use App\Enums\BookingApprovalStatus;
 use App\Enums\BookingPaymentStatus;
 use App\Enums\FulfilmentStatus;
 use App\Enums\Role;
@@ -69,7 +70,36 @@ test('a customer reviews a completed booking paid in full, and the item\'s ratin
         ->and($after['logged'])->toBe(['Japan Discovery reviewed, 5 of 5, on DGTE-2026-0002.']);
 });
 
-test('a booking not yet completed, or not paid in full, cannot be reviewed', function (array $state, string $message) {
+test('a booking paid in full is reviewed before the trip is over, as in the capstone', function (FulfilmentStatus $fulfilment) {
+    $tenant = tenantOnDomain();
+    $customer = User::factory()->role(Role::Customer)->for($tenant)->create();
+    [$booking, $item] = withinTenant($tenant, fn (): array => reviewableBooking($customer, ['fulfilment_status' => $fulfilment]));
+
+    withinTenant($tenant, fn (): Review => app(ReviewService::class)->submit($booking, $item, $customer, 4));
+
+    expect(withinTenant($tenant, fn (): array => ratingOf($item)))->toBe(['4.00', 1]);
+})->with([
+    'not started' => FulfilmentStatus::NotStarted,
+    'checked in' => FulfilmentStatus::CheckedIn,
+]);
+
+test('a cancelled booking paid in full is reviewed once money went back on it, as in the capstone', function () {
+    $tenant = tenantOnDomain();
+    $customer = User::factory()->role(Role::Customer)->for($tenant)->create();
+    [$booking, $item] = withinTenant($tenant, fn (): array => reviewableBooking($customer, [
+        'approval_status' => BookingApprovalStatus::Cancelled,
+        'total_minor' => 99600,
+        'amount_paid_minor' => 99600,
+        'amount_refunded_minor' => 99600,
+        'payment_status' => BookingPaymentStatus::Refunded,
+    ]));
+
+    withinTenant($tenant, fn (): Review => app(ReviewService::class)->submit($booking, $item, $customer, 2));
+
+    expect(withinTenant($tenant, fn (): array => ratingOf($item)))->toBe(['2.00', 1]);
+});
+
+test('a booking not paid in full, or that ended with no refund, cannot be reviewed', function (array $state, string $message) {
     $tenant = tenantOnDomain();
     $customer = User::factory()->role(Role::Customer)->for($tenant)->create();
     [$booking, $item] = withinTenant($tenant, fn (): array => reviewableBooking($customer, $state));
@@ -79,9 +109,9 @@ test('a booking not yet completed, or not paid in full, cannot be reviewed', fun
 
     expect(withinTenant($tenant, fn (): array => [Review::query()->count(), ...ratingOf($item)]))->toBe([0, null, 0]);
 })->with([
-    'checked in, not completed' => [['fulfilment_status' => FulfilmentStatus::CheckedIn], 'DGTE-2026-0002 can be reviewed once it is completed.'],
-    'a no-show' => [['fulfilment_status' => FulfilmentStatus::NoShow], 'DGTE-2026-0002 can be reviewed once it is completed.'],
     'partly paid' => [['amount_paid_minor' => 49800, 'payment_status' => BookingPaymentStatus::PartiallyPaid], 'DGTE-2026-0002 can be reviewed once it is paid in full.'],
+    'cancelled with nothing refunded' => [['approval_status' => BookingApprovalStatus::Cancelled], 'DGTE-2026-0002 was cancelled, so it cannot be reviewed.'],
+    'rejected with nothing refunded' => [['approval_status' => BookingApprovalStatus::Rejected], 'DGTE-2026-0002 was rejected, so it cannot be reviewed.'],
 ]);
 
 test('a booking paid in full can still be reviewed after a partial refund', function () {

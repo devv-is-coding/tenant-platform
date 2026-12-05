@@ -1,11 +1,15 @@
 <?php
 
 use App\Actions\Catalog\ListingApprovalAction;
+use App\Enums\AuditAction;
 use App\Enums\AvailabilityMode;
+use App\Enums\BookingQuestionType;
 use App\Enums\ItemStatus;
 use App\Enums\ItemType;
 use App\Enums\PlanTier;
 use App\Enums\Role;
+use App\Models\AuditEvent;
+use App\Models\BookingQuestion;
 use App\Models\Item;
 use App\Models\ItineraryStop;
 use App\Models\Media;
@@ -103,7 +107,7 @@ test('a manager sending their own listing is told it is approved, and where to p
 
     listingPage($tenant, $manager, ['listing' => $tour->id])
         ->call('submit')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === 'Hokkaido Winter Tour is approved. Put it on sale from Listing approvals.');
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $event === 'toast-show' && $params['slots']['text'] === 'Hokkaido Winter Tour is approved. Put it on sale from Listing approvals.');
 
     expect($tour->fresh()?->item_status)->toBe(ItemStatus::Approved);
 });
@@ -134,6 +138,33 @@ test('a tour cannot sell by the night, and a price must be a plain amount', func
     'by the night' => [['option_availability_mode' => AvailabilityMode::Nightly->value, 'option_min_nights' => '1'], 'option_availability_mode', 'Only a hotel sells by the night.'],
     'with a comma' => [['option_price' => '1,000'], 'option_price', 'Enter the price as a number with at most two decimal places, without commas.'],
 ]);
+
+test('staff add a choice question to the listing, and see it listed with its choices', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => draftTour());
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('openQuestion')
+        ->set(['question_label' => 'T-shirt size', 'question_type' => BookingQuestionType::Choice->value, 'question_is_required' => true, 'question_choices' => "Small\nLarge"])
+        ->call('saveQuestion')
+        ->assertHasNoErrors()
+        ->assertSee(['T-shirt size', 'Required', 'Small · Large']);
+
+    expect(BookingQuestion::query()->sole()->only(['label', 'is_required', 'choices']))->toBe(['label' => 'T-shirt size', 'is_required' => true, 'choices' => ['Small', 'Large']]);
+});
+
+test('a choice question with one choice is refused, under the question form\'s own field', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => draftTour());
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('openQuestion')
+        ->set(['question_label' => 'T-shirt size', 'question_type' => BookingQuestionType::Choice->value, 'question_choices' => 'Small'])
+        ->call('saveQuestion')
+        ->assertHasErrors(['question_choices' => 'Give at least two different choices, one per line.']);
+
+    expect(BookingQuestion::query()->count())->toBe(0);
+});
 
 test('an image is added to the gallery and featured', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
@@ -168,4 +199,25 @@ test('without Catalog in its plan an agency cannot start a listing', function ()
 
     listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['type' => ItemType::Tour->value])
         ->assertForbidden();
+});
+
+test('staff delete a published listing from its page: it leaves the catalog, and the delete is audited', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $tour = withinTenant($tenant, function (): Item {
+        $tour = draftTour();
+        $tour->forceFill(['item_status' => ItemStatus::Published])->save();
+
+        return $tour;
+    });
+
+    listingPage($tenant, $staff, ['listing' => $tour->id])
+        ->assertSee('Delete')
+        ->call('deleteListing')
+        ->assertRedirect(route('tenant.catalog'));
+
+    $deleted = Item::withTrashed()->findOrFail($tour->id);
+
+    expect([$deleted->trashed(), $deleted->deleted_by, AuditEvent::query()->where('action', AuditAction::ItemDeleted)->sole()->actor_id])
+        ->toBe([true, $staff->id, $staff->id]);
 });
