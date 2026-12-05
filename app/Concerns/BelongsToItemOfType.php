@@ -4,6 +4,7 @@ namespace App\Concerns;
 
 use App\Enums\ItemType;
 use App\Models\Item;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
@@ -17,6 +18,8 @@ use LogicException;
  * the model refuses it on every save.
  *
  * @mixin Model
+ *
+ * @method static void saving(Closure|string $callback)
  */
 trait BelongsToItemOfType
 {
