@@ -21,7 +21,7 @@ function reviewPolicyAnswer(Tenant $tenant, User $user, string $ability): Respon
     ));
 }
 
-test('only the agency\'s managers and admin see and moderate its reviews', function (Closure $makeUser, bool $moderates) {
+test('all the agency\'s staff see and moderate its reviews; customers and outsiders do not', function (Closure $makeUser, bool $moderates) {
     $tenant = tenantOnDomain(tier: PlanTier::Advanced);
     $user = $makeUser($tenant);
 
@@ -31,7 +31,7 @@ test('only the agency\'s managers and admin see and moderate its reviews', funct
 })->with([
     'its admin' => [fn (Tenant $tenant) => User::factory()->role(Role::Admin)->for($tenant)->create(), true],
     'its manager' => [fn (Tenant $tenant) => User::factory()->role(Role::Manager)->for($tenant)->create(), true],
-    'its staff' => [fn (Tenant $tenant) => User::factory()->role(Role::Staff)->for($tenant)->create(), false],
+    'its staff' => [fn (Tenant $tenant) => User::factory()->role(Role::Staff)->for($tenant)->create(), true],
     'its customer' => [fn (Tenant $tenant) => User::factory()->role(Role::Customer)->for($tenant)->create(), false],
     'another agency\'s manager' => [fn () => User::factory()->role(Role::Manager)->for(tenantOnDomain(tier: PlanTier::Advanced))->create(), false],
     'a super admin' => [fn () => User::factory()->superAdmin()->create(), false],

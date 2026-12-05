@@ -154,6 +154,12 @@ class NavigationMenu
             ? [$this->section(__('Catalog'), 'rectangle-stack', route('tenant.catalog'), 'tenant.catalog*')]
             : [];
 
+        // Every member of staff moderates reviews (CP-4). Nothing waits on a
+        // decision there, so it is no approval and carries no count.
+        $reviews = $user->can('viewAny', Review::class)
+            ? [$this->section(__('Reviews'), 'star', route('tenant.reviews'), 'tenant.reviews')]
+            : [];
+
         // QR check-in is a plan feature: without it the links stay hidden,
         // and a booking is checked in by hand from its own page (TS-4).
         $checkIn = $user->can('scan', CheckIn::class)
@@ -167,6 +173,7 @@ class NavigationMenu
             $this->section(__('Dashboard'), 'squares-2x2', route('tenant.dashboard'), 'tenant.dashboard'),
             ...$bookings,
             ...$catalog,
+            ...$reviews,
             ...$checkIn,
             ...($approvals === [] ? [] : [$this->dropdown(__('Approvals'), 'check-badge', [$this->group(null, $approvals)], count: $this->waitingDecisionCount($user))]),
             ...($groups === [] ? [] : [$this->dropdown(__('Agency'), 'building-office', $groups)]),
@@ -200,16 +207,6 @@ class NavigationMenu
                 route('tenant.refunds'),
                 'receipt-refund',
                 'tenant.refunds',
-            );
-        }
-
-        if ($user->can('viewAny', Review::class)) {
-            $links[] = $this->link(
-                __('Reviews'),
-                __('What customers wrote: hide a review, or feature one.'),
-                route('tenant.reviews'),
-                'star',
-                'tenant.reviews',
             );
         }
 

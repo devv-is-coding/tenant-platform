@@ -164,7 +164,7 @@ test('inside an agency, its managers and admin get the approvals, with how many 
     $approvals = collect(navigationFor(User::factory()->role($role)->for($tenant)->create(), tenantContext: true))->firstWhere('label', 'Approvals');
 
     expect($approvals === null ? null : [navigationHrefs([$approvals]), $approvals['count']])
-        ->toBe($decides ? [[route('tenant.listing-approvals'), route('tenant.refunds'), route('tenant.reviews'), route('tenant.customer-transfers')], 4] : null);
+        ->toBe($decides ? [[route('tenant.listing-approvals'), route('tenant.refunds'), route('tenant.customer-transfers')], 4] : null);
 })->with([
     'admin' => [Role::Admin, true],
     'manager' => [Role::Manager, true],
@@ -193,6 +193,19 @@ test('inside an agency, all staff get the catalog on the top bar', function (Rol
     $catalog = collect(navigationFor(User::factory()->role($role)->for($tenant)->create(), tenantContext: true))->firstWhere('label', 'Catalog');
 
     expect($catalog['href'] ?? null)->toBe(route('tenant.catalog'));
+})->with([
+    'admin' => Role::Admin,
+    'manager' => Role::Manager,
+    'staff' => Role::Staff,
+]);
+
+test('inside an agency, all staff get the reviews on the top bar, with no count', function (Role $role) {
+    $tenant = tenantOnDomain();
+    tenancy()->initialize($tenant);
+
+    $reviews = collect(navigationFor(User::factory()->role($role)->for($tenant)->create(), tenantContext: true))->firstWhere('label', 'Reviews');
+
+    expect([$reviews['href'] ?? null, $reviews['count'] ?? null])->toBe([route('tenant.reviews'), null]);
 })->with([
     'admin' => Role::Admin,
     'manager' => Role::Manager,
