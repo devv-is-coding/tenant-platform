@@ -28,7 +28,6 @@ class UpdateAgencySettingsAction
         $settings->fill([
             'deposit_percentage' => (int) $validated['deposit_percentage'],
             'booking_hold_minutes' => (int) $validated['booking_hold_minutes'],
-            'cancellation_window_hours' => (int) $validated['cancellation_window_hours'],
             'default_check_in_time' => $validated['default_check_in_time'].':00',
             'default_check_out_time' => $validated['default_check_out_time'].':00',
             'requires_listing_approval' => (bool) $validated['requires_listing_approval'],
@@ -67,8 +66,6 @@ class UpdateAgencySettingsAction
             'deposit_percentage' => ['required', 'integer', 'between:0,100'],
             // At least a quarter of an hour, at most a week.
             'booking_hold_minutes' => ['required', 'integer', 'between:15,10080'],
-            // Up to 30 days before departure.
-            'cancellation_window_hours' => ['required', 'integer', 'between:0,720'],
             'default_check_in_time' => ['required', 'date_format:H:i'],
             'default_check_out_time' => ['required', 'date_format:H:i'],
             'requires_listing_approval' => ['required', 'boolean'],

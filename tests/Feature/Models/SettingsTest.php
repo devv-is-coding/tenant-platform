@@ -10,7 +10,6 @@ test('a new agency\'s settings read back typed, with the defaults it starts on',
     expect($settings->timezone)->toBe('Asia/Manila')
         ->and($settings->booking_hold_minutes)->toBe(1440)
         ->and($settings->deposit_percentage)->toBe(50)
-        ->and($settings->cancellation_window_hours)->toBe(48)
         ->and($settings->default_check_in_time)->toBe('14:00:00')
         ->and($settings->requires_listing_approval)->toBeTrue();
 });

@@ -79,7 +79,6 @@ test('every field saves, times in the column\'s own format', function () {
     $tenant = tenantOnDomain();
 
     agencySettings($tenant, User::factory()->role(Role::Admin)->for($tenant)->create())
-        ->set('cancellation_window_hours', '72')
         ->set('default_check_in_time', '15:30')
         ->set('default_check_out_time', '11:00')
         ->set('requires_listing_approval', false)
@@ -89,10 +88,9 @@ test('every field saves, times in the column\'s own format', function () {
         ->assertHasNoErrors();
 
     expect(Settings::current()->only([
-        'cancellation_window_hours', 'default_check_in_time', 'default_check_out_time',
+        'default_check_in_time', 'default_check_out_time',
         'requires_listing_approval', 'timezone', 'locale',
     ]))->toBe([
-        'cancellation_window_hours' => 72,
         'default_check_in_time' => '15:30:00',
         'default_check_out_time' => '11:00:00',
         'requires_listing_approval' => false,
@@ -125,8 +123,7 @@ test('a value out of bounds is refused and nothing is saved', function (string $
     'negative deposit' => ['deposit_percentage', '-1'],
     'hold under 15 minutes' => ['booking_hold_minutes', '14'],
     'hold over a week' => ['booking_hold_minutes', '10081'],
-    'cancellation window over 30 days' => ['cancellation_window_hours', '721'],
-    'fractional hours' => ['cancellation_window_hours', '1.5'],
+    'fractional minutes' => ['booking_hold_minutes', '30.5'],
     'impossible check-in time' => ['default_check_in_time', '25:00'],
     'blank check-out time' => ['default_check_out_time', ''],
     'unknown timezone' => ['timezone', 'Mars/Olympus_Mons'],

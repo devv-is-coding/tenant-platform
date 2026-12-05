@@ -38,7 +38,8 @@ return new class extends Migration
             // Percentage of the total accepted as a deposit, 0-100.
             $table->unsignedTinyInteger('deposit_percentage')->default(50);
 
-            $table->unsignedSmallInteger('cancellation_window_hours')->default(48);
+            // No cancellation window: a guest may cancel at any time, as in the
+            // capstone (CP-8).
 
             // Real time columns, seeding the hotel profiles. The legacy stored
             // check-in as the text "2:00 PM", which is defect 6.

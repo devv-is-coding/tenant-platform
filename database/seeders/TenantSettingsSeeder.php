@@ -26,7 +26,6 @@ class TenantSettingsSeeder extends Seeder
                 'locale' => 'en',
                 'booking_hold_minutes' => $tenant->id === 'dumaguete' ? 720 : 1440,
                 'deposit_percentage' => $tenant->id === 'dumaguete' ? 40 : 50,
-                'cancellation_window_hours' => 48,
                 'default_check_in_time' => '14:00:00',
                 'default_check_out_time' => '12:00:00',
                 'requires_listing_approval' => true,

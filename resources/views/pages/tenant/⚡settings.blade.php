@@ -9,8 +9,8 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 /*
-| The agency's operating defaults: deposit, hold and cancellation terms,
-| hotel times, listing approval, timezone and locale. Its Admin's alone.
+| The agency's operating defaults: deposit and hold terms (there is no
+| cancellation window: a guest may cancel at any time, CP-8), hotel times, listing approval, timezone and locale. Its Admin's alone.
 | Every tier sets its own, so nothing here is plan-gated; while the agency is
 | read-only the form shows the current values but cannot be saved.
 |
@@ -21,8 +21,6 @@ new #[Title('Agency settings')] class extends Component {
     public string $deposit_percentage = '';
 
     public string $booking_hold_minutes = '';
-
-    public string $cancellation_window_hours = '';
 
     public string $default_check_in_time = '';
 
@@ -98,7 +96,6 @@ new #[Title('Agency settings')] class extends Component {
     {
         $this->deposit_percentage = (string) $settings->deposit_percentage;
         $this->booking_hold_minutes = (string) $settings->booking_hold_minutes;
-        $this->cancellation_window_hours = (string) $settings->cancellation_window_hours;
         $this->default_check_in_time = substr($settings->default_check_in_time, 0, 5);
         $this->default_check_out_time = substr($settings->default_check_out_time, 0, 5);
         $this->requires_listing_approval = $settings->requires_listing_approval;
@@ -146,18 +143,6 @@ new #[Title('Agency settings')] class extends Component {
                         </flux:input.group>
 
                         <flux:error name="booking_hold_minutes" />
-                    </flux:field>
-
-                    <flux:field>
-                        <flux:label>{{ __('Cancellation window') }}</flux:label>
-                        <flux:description>{{ __('How close to departure a customer may still cancel, up to 30 days.') }}</flux:description>
-
-                        <flux:input.group>
-                            <flux:input wire:model="cancellation_window_hours" type="number" min="0" max="720" required />
-                            <flux:input.group.suffix>{{ __('hours') }}</flux:input.group.suffix>
-                        </flux:input.group>
-
-                        <flux:error name="cancellation_window_hours" />
                     </flux:field>
                 </flux:card>
 
