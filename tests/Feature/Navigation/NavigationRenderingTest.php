@@ -1,10 +1,14 @@
 <?php
 
+use App\Enums\ItemStatus;
 use App\Enums\PlanTier;
 use App\Enums\Role;
+use App\Models\Item;
+use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 
 use function Pest\Laravel\actingAs;
 
@@ -79,4 +83,46 @@ test('a staff page builds its menu once, for the bar and the mobile drawer alike
 
     expect($refundCounts)->toBe(1)
         ->and(substr_count($html, route('tenant.refunds')))->toBe(2);
+});
+
+test('a staff page\'s menu is drawn once per page, then served from the cache', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $admin = User::factory()->role(Role::Admin)->for($tenant)->create();
+    $drawn = 0;
+    Event::listen('composing: partials.navigation-bar', function () use (&$drawn): void {
+        $drawn++;
+    });
+
+    foreach (['dashboard', 'bookings', 'dashboard', 'bookings'] as $page) {
+        actingAs($admin)->get("http://{$tenant->id}.localhost/{$page}")->assertOk()->assertSee(route('tenant.team'));
+    }
+
+    expect($drawn)->toBe(2);
+});
+
+test('a cached menu shows a new decision waiting at once', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $admin = User::factory()->role(Role::Admin)->for($tenant)->create();
+    $dashboard = "http://{$tenant->id}.localhost/dashboard";
+    $waitingOne = '/data-nav-count[^>]*>\s*1<span class="sr-only"> '.__('waiting').'/';
+
+    expect(actingAs($admin)->get($dashboard)->getContent())->not->toMatch($waitingOne);
+
+    withinTenant($tenant, fn (): Item => Item::factory()->create(['item_status' => ItemStatus::Pending]));
+
+    expect(actingAs($admin)->get($dashboard)->getContent())->toMatch($waitingOne);
+});
+
+test('a cached menu follows the agency\'s plan at once', function () {
+    $tenant = tenantOnDomain();
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $dashboard = "http://{$tenant->id}.localhost/dashboard";
+
+    actingAs($staff)->get($dashboard)->assertOk()->assertDontSee(route('tenant.check-in'));
+
+    Subscription::factory()->for($tenant)->create(['tier' => PlanTier::Basic]);
+    // A new request finds the agency afresh; one test's requests share the app.
+    tenancy()->end();
+
+    actingAs($staff)->get($dashboard)->assertOk()->assertSee(route('tenant.check-in'));
 });

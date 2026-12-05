@@ -36,6 +36,33 @@ use App\Models\User;
 class NavigationMenu
 {
     /**
+     * The counts already asked for, by user and context.
+     *
+     * @var array<string, array{bookings: int|null, decisions: int|null, requests: int|null}>
+     */
+    private array $counts = [];
+
+    /**
+     * Get the counts the user's menu shows beside its sections, asked once
+     * per user and context: the bookings and the other decisions waiting on
+     * an agency's Managers and Admin, or the requests waiting on the
+     * platform. A count the user is not shown is null.
+     *
+     * RenderedNavigation keys the finished menu by them, so a new request
+     * shows at once even while the rest of the menu comes from the cache.
+     *
+     * @return array{bookings: int|null, decisions: int|null, requests: int|null}
+     */
+    public function counts(?User $user, bool $tenantContext): array
+    {
+        return $this->counts[($user->id ?? 0).':'.(int) $tenantContext] ??= [
+            'bookings' => $user !== null && $tenantContext ? $this->bookingsAwaitingDecision($user) : null,
+            'decisions' => $user !== null && $tenantContext && $this->approvalLinks($user) !== [] ? $this->waitingDecisionCount($user) : null,
+            'requests' => $user !== null && ! $tenantContext && $user->isSuperAdmin() ? $this->pendingRequestCount() : null,
+        ];
+    }
+
+    /**
      * Get the navigation sections visible to the given user.
      *
      * The user is passed in rather than read from `auth()`, which is typed as
@@ -147,7 +174,7 @@ class NavigationMenu
         // Every member of staff sees the bookings; the count is the decisions
         // waiting on those who take them.
         $bookings = $user->can('viewAny', Booking::class)
-            ? [$this->section(__('Bookings'), 'ticket', route('tenant.bookings'), 'tenant.bookings*', $this->bookingsAwaitingDecision($user))]
+            ? [$this->section(__('Bookings'), 'ticket', route('tenant.bookings'), 'tenant.bookings*', $this->counts($user, true)['bookings'])]
             : [];
 
         $catalog = $user->can('viewAny', Item::class)
@@ -175,7 +202,7 @@ class NavigationMenu
             ...$catalog,
             ...$reviews,
             ...$checkIn,
-            ...($approvals === [] ? [] : [$this->dropdown(__('Approvals'), 'check-badge', [$this->group(null, $approvals)], count: $this->waitingDecisionCount($user))]),
+            ...($approvals === [] ? [] : [$this->dropdown(__('Approvals'), 'check-badge', [$this->group(null, $approvals)], count: $this->counts($user, true)['decisions'])]),
             ...($groups === [] ? [] : [$this->dropdown(__('Agency'), 'building-office', $groups)]),
         ];
     }
@@ -335,7 +362,7 @@ class NavigationMenu
                         'admin.restore-requests.index',
                     ),
                 ]),
-            ], count: $this->pendingRequestCount()),
+            ], count: $this->counts($user, false)['requests']),
             $this->section(__('Audit log'), 'clipboard-document-list', route('admin.audit.index'), 'admin.audit.index'),
         ];
     }

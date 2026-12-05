@@ -12,9 +12,10 @@
         default => config('app.name'),
     };
 
-    // Built once for the desktop navigation and the mobile drawer alike.
-    $navSections = app(\App\Services\Navigation\NavigationMenu::class)
-        ->for(auth()->user(), tenancy()->initialized);
+    // The top bar's and the mobile drawer's navigation, built once and cached
+    // by everything that decides them (RenderedNavigation).
+    $navigation = app(\App\Services\Navigation\RenderedNavigation::class)
+        ->for(auth()->user(), tenancy()->initialized, $homeRoute);
 @endphp
 
 {{--
@@ -53,7 +54,7 @@
         </flux:text>
     @endif
 
-    <x-app-nav :sections="$navSections" />
+    {!! $navigation['bar'] !!}
 
     <flux:spacer />
 
@@ -69,5 +70,5 @@
 </flux:header>
 
 @auth
-    <x-app-nav.mobile :$homeRoute :sections="$navSections" />
+    {!! $navigation['drawer'] !!}
 @endauth
