@@ -4,6 +4,7 @@ namespace App\Services\Payment;
 
 use App\Concerns\RecordsAuditEvents;
 use App\Enums\AuditAction;
+use App\Events\InvoiceSent;
 use App\Events\PaymentLinkGenerated;
 use App\Models\Booking;
 use App\Models\Payment;
@@ -132,6 +133,63 @@ class StripeGateway
         PaymentLinkGenerated::dispatch($booking, $balance);
 
         return $url;
+    }
+
+    /**
+     * Have Stripe email the guest the invoice for what the booking still owes
+     * (CP-13, capstone `send_stripe_invoice`), to the address the booking was
+     * made with. The invoice is the payment link's own: made, or reused when
+     * still right, by balanceInvoiceUrl().
+     *
+     * Not idempotency-keyed, unlike Stripe's money calls: sending again is
+     * how staff resend it, and an email moves no money.
+     *
+     * @return string the address Stripe emailed
+     *
+     * @throws InvalidArgumentException when nothing is owed, or the booking no longer takes payments
+     * @throws LogicException inside a database transaction
+     * @throws ApiErrorException when Stripe refuses
+     */
+    public function emailBalanceInvoice(Booking $booking): string
+    {
+        $this->balanceInvoiceUrl($booking);
+
+        $invoiceId = $booking->stripe_invoice_id ?? throw new LogicException("{$booking->reference} has no invoice to send.");
+
+        $this->stripe()->invoices->sendInvoice($invoiceId);
+
+        $this->recordAuditEvent(AuditAction::PaymentInvoiceEmailed, $booking, __('Invoice for the :balance balance of :reference emailed to the guest.', [
+            'balance' => $booking->balance()->format(),
+            'reference' => $booking->reference,
+        ]), context: ['stripe_invoice_id' => $invoiceId, 'email' => $booking->customer_email]);
+
+        InvoiceSent::dispatch($booking, $booking->customer_email);
+
+        return $booking->customer_email;
+    }
+
+    /**
+     * Get Stripe's receipt for the card payment that settled the booking's
+     * invoice (CP-13, capstone `get_receipt_url`): the invoice's PDF, or its
+     * page when Stripe has no PDF.
+     *
+     * @throws InvalidArgumentException when the booking has no invoice Stripe says was paid
+     * @throws LogicException inside a database transaction
+     * @throws ApiErrorException when Stripe refuses
+     */
+    public function receiptUrl(Booking $booking): string
+    {
+        if ($booking->stripe_invoice_id === null) {
+            throw new InvalidArgumentException("{$booking->reference} was never sent a Stripe invoice.");
+        }
+
+        $invoice = $this->retrieveInvoice($booking->stripe_invoice_id);
+
+        if ($invoice['status'] !== 'paid') {
+            throw new InvalidArgumentException("{$booking->reference}'s Stripe invoice is {$invoice['status']}, not paid.");
+        }
+
+        return $invoice['invoice_pdf'] ?? $invoice['hosted_invoice_url'] ?? throw new InvalidArgumentException("Stripe has no receipt for {$booking->reference}.");
     }
 
     /**

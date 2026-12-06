@@ -122,6 +122,7 @@ enum AuditAction: string
 
     case PaymentRecorded = 'payment.recorded';
     case PaymentLinkGenerated = 'payment.link_generated';
+    case PaymentInvoiceEmailed = 'payment.invoice_emailed';
     case PaymentReceived = 'payment.received';
     case PaymentFailed = 'payment.failed';
 
