@@ -196,12 +196,28 @@ new #[Title('Listing')] class extends Component {
     /**
      * Send the listing for approval, or publish it when the agency asks for
      * none. A manager's own listing is approved as it is sent.
+     *
+     * The details on screen are saved first, so what is sent is what the
+     * writer sees; invalid details close the confirmation and send nothing,
+     * leaving the errors on their fields.
      */
-    public function submit(ListingApprovalAction $workflow): void
+    public function submit(SaveListingAction $listings, ListingApprovalAction $workflow): void
     {
+        $this->resetErrorBag();
+
+        try {
+            $listings->update(Auth::user(), $this->current(), $this->only(array_keys($listings->rules($this->itemType))));
+        } catch (ValidationException $invalid) {
+            Flux::modal('send-listing')->close();
+
+            throw $invalid;
+        }
+
+        unset($this->listing);
         $item = $workflow->submit(Auth::user(), $this->current());
 
         unset($this->listing);
+        Flux::modals()->close();
         Flux::toast(variant: 'success', text: match ($item->item_status) {
             ItemStatus::Published => __(':item is on sale.', ['item' => $item->name]),
             ItemStatus::Approved => __(':item is approved. Put it on sale from Listing approvals.', ['item' => $item->name]),
@@ -474,6 +490,26 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
+     * Determine whether sending puts the listing on sale at once, because the
+     * agency asks for no approval.
+     */
+    #[Computed]
+    public function publishesAtOnce(): bool
+    {
+        return ! Settings::current()->requires_listing_approval;
+    }
+
+    /**
+     * Determine whether the signed-in user's own sending approves the
+     * listing, as a manager's or the Admin's does.
+     */
+    #[Computed]
+    public function approvesAsSent(): bool
+    {
+        return $this->listing !== null && (bool) Auth::user()?->can('decide', $this->listing);
+    }
+
+    /**
      * Get the tour's stops in route order.
      *
      * @return Collection<int, ItineraryStop>
@@ -610,7 +646,9 @@ new #[Title('Listing')] class extends Component {
 
                 @if ($this->listing->item_status->isEditable())
                     @can('submit', $this->listing)
-                        <flux:button variant="primary" icon="paper-airplane" wire:click="submit" wire:confirm="{{ __('Send this listing for approval? It cannot be changed while it waits.') }}">{{ __('Send for approval') }}</flux:button>
+                        <flux:modal.trigger name="send-listing">
+                            <flux:button variant="primary" icon="paper-airplane">{{ $this->publishesAtOnce ? __('Publish now') : __('Send for approval') }}</flux:button>
+                        </flux:modal.trigger>
                     @endcan
                 @endif
             </div>
@@ -905,6 +943,36 @@ new #[Title('Listing')] class extends Component {
                 </div>
             @endif
         </section>
+
+        @if ($this->listing->item_status->isEditable())
+            @can('submit', $this->listing)
+                <flux:modal name="send-listing" class="md:w-[28rem]">
+                    <form wire:submit="submit" class="space-y-6">
+                        <div>
+                            <flux:heading size="lg">{{ $this->publishesAtOnce ? __('Publish :item now?', ['item' => $this->listing->name]) : __('Send :item for approval?', ['item' => $this->listing->name]) }}</flux:heading>
+                            <flux:text class="mt-2">
+                                @if ($this->publishesAtOnce)
+                                    {{ __('Your agency asks for no approval, so it goes on sale in the app at once.') }}
+                                @elseif ($this->approvesAsSent)
+                                    {{ __('As a manager, sending it approves it. It goes on sale once it is published from Listing approvals.') }}
+                                @else
+                                    {{ __('A manager reviews it before it goes on sale. It cannot be changed while it waits.') }}
+                                @endif
+                                {{ __('Your edits on this page are saved first.') }}
+                            </flux:text>
+                        </div>
+
+                        <div class="flex justify-end gap-2">
+                            <flux:modal.close>
+                                <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                            </flux:modal.close>
+
+                            <flux:button type="submit" variant="primary">{{ $this->publishesAtOnce ? __('Publish now') : __('Send for approval') }}</flux:button>
+                        </div>
+                    </form>
+                </flux:modal>
+            @endcan
+        @endif
 
         <flux:modal name="stop-form" class="md:w-[32rem]">
             <form wire:submit="saveStop" class="space-y-6">

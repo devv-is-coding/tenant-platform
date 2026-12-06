@@ -14,6 +14,7 @@ use App\Models\Item;
 use App\Models\ItineraryStop;
 use App\Models\Media;
 use App\Models\Option;
+use App\Models\Settings;
 use App\Models\Tenant;
 use App\Models\TourProfile;
 use App\Models\User;
@@ -111,6 +112,48 @@ test('a manager sending their own listing is told it is approved, and where to p
 
     expect($tour->fresh()?->item_status)->toBe(ItemStatus::Approved);
 });
+
+test('sending a listing saves the details edited since the last save first', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => draftTour());
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->set('name', 'Hokkaido Snow Festival Tour')
+        ->call('submit')
+        ->assertHasNoErrors();
+
+    expect($tour->fresh()?->only(['name', 'item_status']))->toBe(['name' => 'Hokkaido Snow Festival Tour', 'item_status' => ItemStatus::Pending]);
+});
+
+test('a listing whose edited details are invalid is not sent, and the error shows on the field', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => draftTour());
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->set('name', '')
+        ->call('submit')
+        ->assertHasErrors('name');
+
+    expect($tour->fresh()?->only(['name', 'item_status']))->toBe(['name' => 'Hokkaido Winter Tour', 'item_status' => ItemStatus::Draft]);
+});
+
+test('the send action says what will happen: sent for approval, or on sale at once when the agency asks for none', function (bool $requiresApproval, string $label, ItemStatus $status) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, function () use ($requiresApproval): Item {
+        Settings::current()->update(['requires_listing_approval' => $requiresApproval]);
+
+        return draftTour();
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->assertSee($label)
+        ->call('submit');
+
+    expect($tour->fresh()?->item_status)->toBe($status);
+})->with([
+    'approval asked for' => [true, 'Send for approval', ItemStatus::Pending],
+    'no approval asked for' => [false, 'Publish now', ItemStatus::Published],
+]);
 
 test('a stop outside the tour\'s dates is refused, under the stop form\'s own field', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
