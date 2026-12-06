@@ -255,13 +255,90 @@ test('an image is added to the gallery and featured', function () {
     $tour = withinTenant($tenant, fn (): Item => draftTour());
 
     $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
-        ->set('upload', UploadedFile::fake()->image('sapporo.jpg', 800, 600))
+        ->set('uploads', [UploadedFile::fake()->image('sapporo.jpg', 800, 600)])
         ->assertHasNoErrors();
 
     $media = Media::query()->sole();
     $page->call('feature', $media->id);
 
     expect($media->fresh()?->featured_for_item_id)->toBe($tour->id);
+});
+
+test('several files are added at once; one that is refused is named, and does not hold the others back', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => draftTour());
+
+    $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->set('uploads', [
+            UploadedFile::fake()->image('sapporo.jpg', 800, 600),
+            UploadedFile::fake()->create('notes.txt', 1, 'text/plain'),
+            UploadedFile::fake()->image('otaru.png', 800, 600),
+        ]);
+
+    expect($page->errors()->first('uploads'))->toStartWith('notes.txt: ')
+        ->and(Media::query()->orderBy('sort_order')->pluck('file_name')->all())->toBe(['sapporo.jpg', 'otaru.png']);
+});
+
+test('featuring another image offers to undo it, which features the one before again', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    [$tour, $before, $after] = withinTenant($tenant, function (): array {
+        $tour = draftTour();
+
+        return [$tour, Media::factory()->for($tour)->featured()->create(), Media::factory()->for($tour)->create()];
+    });
+
+    $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('feature', $after->id)
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['action']['params'] === ['id' => $before->id]);
+    $featuredAfter = $tour->featuredMedia()->value('id');
+
+    $page->dispatch('listing-media-featured', id: $before->id);
+
+    expect([$featuredAfter, $tour->featuredMedia()->value('id')])->toBe([$after->id, $before->id]);
+});
+
+test('turning an option off offers to undo it, which turns it back on', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => readyTour());
+    $option = withinTenant($tenant, fn (): Option => Option::query()->sole());
+
+    $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('setOptionActive', $option->id, false)
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['action']['params'] === ['id' => $option->id, 'active' => true]);
+    $offAfterTurningOff = ! $option->fresh()?->is_active;
+
+    $page->dispatch('listing-option-set', id: $option->id, active: true);
+
+    expect([$offAfterTurningOff, $option->fresh()?->is_active])->toBe([true, true]);
+});
+
+test('removing a stop, a question or a file asks first, then removes it', function (string $kind, Closure $makeTarget, string $heading) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => readyTour());
+    $target = withinTenant($tenant, fn () => $makeTarget($tour));
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('confirmRemoval', $kind, $target->id)
+        ->assertSee($heading)
+        ->call('remove')
+        ->assertDontSee($heading);
+
+    expect($target->fresh()?->trashed())->toBeTrue();
+})->with([
+    'a stop' => ['stop', fn (Item $tour): ItineraryStop => $tour->itineraryStops()->sole(), 'Remove Sapporo from the tour?'],
+    'a question' => ['question', fn (Item $tour): BookingQuestion => BookingQuestion::factory()->for($tour)->create(['label' => 'Passport number']), 'Stop asking “Passport number”?'],
+    'the featured image' => ['media', fn (Item $tour): Media => tap($tour->featuredMedia()->sole())->update(['file_name' => 'sapporo.jpg']), 'the listing has no featured image until you feature another'],
+]);
+
+test('a removal is only for the listing\'s own stops, questions and files', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    [$tour, $elsewhere] = withinTenant($tenant, fn (): array => [draftTour(), readyTour()->itineraryStops()->sole()]);
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('confirmRemoval', 'stop', $elsewhere->id)
+        ->assertNotFound();
+
+    expect($elsewhere->fresh()?->trashed())->toBeFalse();
 });
 
 test('a listing waiting for approval cannot be changed from its page', function () {

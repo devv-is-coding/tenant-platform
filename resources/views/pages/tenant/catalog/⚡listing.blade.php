@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -144,7 +145,23 @@ new #[Title('Listing')] class extends Component {
 
     public string $question_choices = '';
 
-    public ?TemporaryUploadedFile $upload = null;
+    /**
+     * The files chosen for the gallery, added as soon as they arrive.
+     *
+     * @var array<int, TemporaryUploadedFile>
+     */
+    public array $uploads = [];
+
+    /**
+     * What the removal confirmation is open for: a stop, a question or a
+     * gallery file, and its id. Set only by confirmRemoval(), never by the
+     * browser.
+     */
+    #[Locked]
+    public ?string $removing = null;
+
+    #[Locked]
+    public ?int $removing_id = null;
 
     /**
      * Mount the component: a new listing of the type in the query string, or
@@ -302,7 +319,7 @@ new #[Title('Listing')] class extends Component {
     /**
      * Take a stop off the tour's route.
      */
-    public function removeStop(SaveItineraryStopAction $stops, int $id): void
+    private function removeStop(SaveItineraryStopAction $stops, int $id): void
     {
         $stops->remove(Auth::user(), $this->current()->itineraryStops()->findOrFail($id));
 
@@ -358,14 +375,23 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
-     * Turn an option off, so it is not sold, or back on.
+     * Turn an option off, so it is not sold, or back on. The message offers
+     * to undo it, which sets it back the way it was.
      */
-    public function toggleOption(SaveOptionAction $options, int $id): void
+    #[On('listing-option-set')]
+    public function setOptionActive(int $id, bool $active): void
     {
         $option = $this->current()->options()->findOrFail($id);
-        $options->setActive(Auth::user(), $option, ! $option->is_active);
+        app(SaveOptionAction::class)->setActive(Auth::user(), $option, $active);
 
         unset($this->options);
+        Flux::toast(
+            variant: 'success',
+            text: $active
+                ? __(':option is on sale again.', ['option' => $option->name])
+                : __(':option is off. Customers cannot book it until you turn it back on.', ['option' => $option->name]),
+            action: ['label' => __('Undo'), 'event' => 'listing-option-set', 'params' => ['id' => $option->id, 'active' => ! $active]],
+        );
     }
 
     /**
@@ -412,7 +438,7 @@ new #[Title('Listing')] class extends Component {
     /**
      * Stop asking one of the listing's questions.
      */
-    public function removeQuestion(SaveBookingQuestionAction $questions, int $id): void
+    private function removeQuestion(SaveBookingQuestionAction $questions, int $id): void
     {
         $questions->remove(Auth::user(), $this->current()->bookingQuestions()->findOrFail($id));
 
@@ -421,42 +447,72 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
-     * Add the chosen file to the gallery as soon as it is uploaded.
+     * Add the chosen files to the gallery as soon as they are uploaded. A
+     * file that is refused does not hold the others back; the error names
+     * it.
      */
-    public function updatedUpload(): void
+    public function updatedUploads(): void
     {
         $listing = $this->current();
         $this->authorize('update', $listing);
+        $this->resetErrorBag('uploads');
 
-        $this->withPrefixedErrors('upload', fn () => app(StoreItemMediaAction::class)->handle($listing, ['file' => $this->upload]), replace: 'file');
+        $added = 0;
+        $refused = [];
 
-        $this->reset('upload');
+        foreach ($this->uploads as $file) {
+            try {
+                app(StoreItemMediaAction::class)->handle($listing, ['file' => $file]);
+                $added++;
+            } catch (ValidationException $invalid) {
+                $refused[] = __(':file: :reason', ['file' => $file->getClientOriginalName(), 'reason' => collect($invalid->errors())->flatten()->first()]);
+            }
+        }
+
+        $this->reset('uploads');
         unset($this->gallery);
-        Flux::toast(variant: 'success', text: __('Added to the gallery.'));
+
+        if ($refused !== []) {
+            $this->addError('uploads', implode(' ', $refused));
+        }
+
+        if ($added > 0) {
+            Flux::toast(variant: 'success', text: trans_choice('{1} Added to the gallery.|[2,*] :count files added to the gallery.', $added, ['count' => $added]));
+        }
     }
 
     /**
-     * Make an image the listing's featured one.
+     * Make an image the listing's featured one. The message offers to undo
+     * it, which features the image that led before, if there was one.
      */
+    #[On('listing-media-featured')]
     public function feature(int $id): void
     {
         $this->authorize('update', $this->current());
         $media = $this->current()->media()->findOrFail($id);
 
         if ($media->media_type !== MediaType::Image) {
-            throw ValidationException::withMessages(['upload' => __('Only an image can be featured.')]);
+            throw ValidationException::withMessages(['uploads' => __('Only an image can be featured.')]);
         }
 
+        $previous = $this->current()->featuredMedia()->value('id');
         $media->markAsFeatured();
         $this->recordAuditEvent(AuditAction::ItemUpdated, $this->current(), __(':file featured on :item.', ['file' => $media->file_name, 'item' => $this->current()->name]));
 
         unset($this->gallery);
+        Flux::toast(
+            variant: 'success',
+            text: __(':file now leads the listing in the app.', ['file' => $media->file_name]),
+            action: $previous !== null && $previous !== $media->id
+                ? ['label' => __('Undo'), 'event' => 'listing-media-featured', 'params' => ['id' => $previous]]
+                : null,
+        );
     }
 
     /**
      * Take a file out of the gallery.
      */
-    public function removeMedia(int $id): void
+    private function removeMedia(int $id): void
     {
         $this->authorize('update', $this->current());
         $media = $this->current()->media()->findOrFail($id);
@@ -465,6 +521,42 @@ new #[Title('Listing')] class extends Component {
         $this->recordAuditEvent(AuditAction::MediaDeleted, $media, __(':file removed from :item.', ['file' => $media->file_name, 'item' => $this->current()->name]));
 
         unset($this->gallery);
+        Flux::toast(variant: 'success', text: __(':file removed from the gallery.', ['file' => $media->file_name]));
+    }
+
+    /**
+     * Open the confirmation for removing a stop, a question or a gallery
+     * file.
+     */
+    public function confirmRemoval(string $kind, int $id): void
+    {
+        $this->authorize('update', $this->current());
+        $this->removalTarget($kind, $id);
+
+        $this->removing = $kind;
+        $this->removing_id = $id;
+        unset($this->removal);
+
+        Flux::modal('confirm-removal')->show();
+    }
+
+    /**
+     * Remove what the confirmation is open for.
+     */
+    public function remove(SaveItineraryStopAction $stops, SaveBookingQuestionAction $questions): void
+    {
+        $id = (int) $this->removing_id;
+
+        match ($this->removing) {
+            'stop' => $this->removeStop($stops, $id),
+            'question' => $this->removeQuestion($questions, $id),
+            'media' => $this->removeMedia($id),
+            default => abort(404),
+        };
+
+        $this->reset('removing', 'removing_id');
+        unset($this->removal);
+        Flux::modals()->close();
     }
 
     /**
@@ -563,6 +655,41 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
+     * Get what the removal confirmation says, or null while it is closed.
+     *
+     * @return array{heading: string, text: string, button: string}|null
+     */
+    #[Computed]
+    public function removal(): ?array
+    {
+        if ($this->removing === null || $this->removing_id === null) {
+            return null;
+        }
+
+        $target = $this->removalTarget($this->removing, $this->removing_id);
+
+        return match (true) {
+            $target instanceof ItineraryStop => [
+                'heading' => __('Remove :location from the tour?', ['location' => $target->location]),
+                'text' => __('It leaves the route and the map. Bookings already made stand.'),
+                'button' => __('Remove stop'),
+            ],
+            $target instanceof BookingQuestion => [
+                'heading' => __('Stop asking “:question”?', ['question' => $target->label]),
+                'text' => __('Guests who book from now on are not asked it. Answers already given stay on their bookings.'),
+                'button' => __('Stop asking'),
+            ],
+            default => [
+                'heading' => __('Remove :file from the gallery?', ['file' => $target->file_name]),
+                'text' => $target->featured_for_item_id !== null
+                    ? __('It is no longer shown in the app, and the listing has no featured image until you feature another. A listing needs one to be sent.')
+                    : __('It is no longer shown in the app.'),
+                'button' => __('Remove file'),
+            ],
+        };
+    }
+
+    /**
      * Get the tour's stops in route order.
      *
      * @return Collection<int, ItineraryStop>
@@ -654,16 +781,30 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
-     * Run the call, and put any validation errors under this form's prefixed
-     * field names, or under one name in place of another.
+     * Find the listing's own stop, question or gallery file a removal is
+     * for; anything else is not found.
      */
-    private function withPrefixedErrors(string $prefix, Closure $call, ?string $replace = null): void
+    private function removalTarget(string $kind, int $id): ItineraryStop|BookingQuestion|Media
+    {
+        return match ($kind) {
+            'stop' => $this->current()->itineraryStops()->findOrFail($id),
+            'question' => $this->current()->bookingQuestions()->findOrFail($id),
+            'media' => $this->current()->media()->findOrFail($id),
+            default => abort(404),
+        };
+    }
+
+    /**
+     * Run the call, and put any validation errors under this form's prefixed
+     * field names.
+     */
+    private function withPrefixedErrors(string $prefix, Closure $call): void
     {
         try {
             $call();
         } catch (ValidationException $invalid) {
             throw ValidationException::withMessages(collect($invalid->errors())
-                ->mapWithKeys(fn (array $messages, string $key): array => [$replace === $key ? $prefix : $prefix.$key => $messages])
+                ->mapWithKeys(fn (array $messages, string $key): array => [$prefix.$key => $messages])
                 ->all());
         }
     }
@@ -703,7 +844,26 @@ new #[Title('Listing')] class extends Component {
                 @endif
 
                 @can('delete', $this->listing)
-                    <flux:button variant="ghost" icon="trash" wire:click="deleteListing" wire:confirm="{{ __('Delete this listing? It leaves the catalog and can no longer be booked; bookings already made on it stand.') }}">{{ __('Delete') }}</flux:button>
+                    <flux:modal.trigger name="delete-listing">
+                        <flux:button variant="ghost" icon="trash">{{ __('Delete') }}</flux:button>
+                    </flux:modal.trigger>
+
+                    <flux:modal name="delete-listing" class="md:w-[28rem]">
+                        <form wire:submit="deleteListing" class="space-y-6">
+                            <div>
+                                <flux:heading size="lg">{{ __('Delete :item?', ['item' => $this->listing->name]) }}</flux:heading>
+                                <flux:text class="mt-2">{{ __('It leaves the catalog and can no longer be booked. Bookings already made on it stand.') }}</flux:text>
+                            </div>
+
+                            <div class="flex justify-end gap-2">
+                                <flux:modal.close>
+                                    <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                                </flux:modal.close>
+
+                                <flux:button type="submit" variant="danger">{{ __('Delete listing') }}</flux:button>
+                            </div>
+                        </form>
+                    </flux:modal>
                 @endcan
             </div>
         @endif
@@ -848,8 +1008,8 @@ new #[Title('Listing')] class extends Component {
                                 <flux:table.cell align="end">
                                     @if ($this->canEdit)
                                         <div class="flex justify-end gap-1">
-                                            <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="openStop({{ $stop->id }})">{{ __('Edit') }}</flux:button>
-                                            <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="removeStop({{ $stop->id }})" wire:confirm="{{ __('Remove this stop from the tour?') }}">{{ __('Remove') }}</flux:button>
+                                            <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-10! max-sm:px-3!" wire:click="openStop({{ $stop->id }})">{{ __('Edit') }}</flux:button>
+                                            <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-10! max-sm:px-3!" wire:click="confirmRemoval('stop', {{ $stop->id }})">{{ __('Remove') }}</flux:button>
                                         </div>
                                     @endif
                                 </flux:table.cell>
@@ -906,11 +1066,11 @@ new #[Title('Listing')] class extends Component {
                             <flux:table.cell align="end">
                                 <div class="flex justify-end gap-1">
                                     @if ($option->availability_mode->consumesInventory())
-                                        <flux:button size="xs" variant="ghost" inset="top bottom" :href="route('tenant.catalog.inventory', [$this->listing->id, $option->id])" wire:navigate>{{ __('Stock') }}</flux:button>
+                                        <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-10! max-sm:px-3!" :href="route('tenant.catalog.inventory', [$this->listing->id, $option->id])" wire:navigate>{{ __('Stock') }}</flux:button>
                                     @endif
                                     @if ($this->canEdit)
-                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="openOption({{ $option->id }})">{{ __('Edit') }}</flux:button>
-                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="toggleOption({{ $option->id }})">{{ $option->is_active ? __('Turn off') : __('Turn on') }}</flux:button>
+                                        <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-10! max-sm:px-3!" wire:click="openOption({{ $option->id }})">{{ __('Edit') }}</flux:button>
+                                        <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-10! max-sm:px-3!" wire:click="setOptionActive({{ $option->id }}, {{ $option->is_active ? 'false' : 'true' }})">{{ $option->is_active ? __('Turn off') : __('Turn on') }}</flux:button>
                                     @endif
                                 </div>
                             </flux:table.cell>
@@ -961,8 +1121,8 @@ new #[Title('Listing')] class extends Component {
                             <flux:table.cell align="end">
                                 @if ($this->canEdit)
                                     <div class="flex justify-end gap-1">
-                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="openQuestion({{ $question->id }})">{{ __('Edit') }}</flux:button>
-                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="removeQuestion({{ $question->id }})" wire:confirm="{{ __('Stop asking this question? Answers already given stay on their bookings.') }}">{{ __('Remove') }}</flux:button>
+                                        <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-10! max-sm:px-3!" wire:click="openQuestion({{ $question->id }})">{{ __('Edit') }}</flux:button>
+                                        <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-10! max-sm:px-3!" wire:click="confirmRemoval('question', {{ $question->id }})">{{ __('Remove') }}</flux:button>
                                     </div>
                                 @endif
                             </flux:table.cell>
@@ -983,10 +1143,30 @@ new #[Title('Listing')] class extends Component {
             </div>
 
             @if ($this->canEdit)
-                <flux:field>
-                    <flux:input type="file" wire:model="upload" accept="image/png,image/jpeg,image/webp,video/mp4,application/pdf" :aria-label="__('Add to the gallery')" />
-                    <flux:description>{{ __('PNG, JPEG or WebP up to 5 MB, MP4 up to 50 MB, PDF up to 10 MB.') }}</flux:description>
-                    <flux:error name="upload" />
+                <flux:field
+                    x-data="{ uploading: false, progress: 0 }"
+                    x-on:livewire-upload-start="uploading = true; progress = 0"
+                    x-on:livewire-upload-finish="uploading = false"
+                    x-on:livewire-upload-cancel="uploading = false"
+                    x-on:livewire-upload-error="uploading = false"
+                    x-on:livewire-upload-progress="progress = $event.detail.progress"
+                >
+                    <flux:input type="file" wire:model="uploads" multiple accept="image/png,image/jpeg,image/webp,video/mp4,application/pdf" :aria-label="__('Add to the gallery')" x-bind:disabled="uploading" />
+                    <flux:description>{{ __('Choose one file or several. PNG, JPEG or WebP up to 5 MB, MP4 up to 50 MB, PDF up to 10 MB.') }}</flux:description>
+
+                    <div x-show="uploading" style="display: none" class="flex items-center gap-3">
+                        <flux:progress x-bind:value="progress" class="flex-1" :aria-label="__('Uploading')" />
+                        <flux:text size="sm" class="tabular-nums" aria-hidden="true" x-text="`${progress}%`"></flux:text>
+                    </div>
+
+                    <div x-show="! uploading">
+                        <div wire:loading.flex wire:target="uploads" class="items-center gap-2" role="status">
+                            <flux:icon.loading variant="mini" class="text-zinc-500 dark:text-zinc-400" />
+                            <flux:text size="sm">{{ __('Adding to the gallery…') }}</flux:text>
+                        </div>
+                    </div>
+
+                    <flux:error name="uploads" />
                 </flux:field>
             @endif
 
@@ -997,7 +1177,20 @@ new #[Title('Listing')] class extends Component {
                     @foreach ($this->gallery as $media)
                         <flux:card class="flex flex-col gap-2 p-2!" wire:key="media-{{ $media->id }}">
                             @if ($media->media_type === MediaType::Image)
-                                <img src="{{ $media->url() }}" alt="{{ $media->file_name }}" class="aspect-video w-full rounded-md object-cover" />
+                                <div x-data="{ broken: false }" x-init="broken = $refs.image.complete && $refs.image.naturalWidth === 0">
+                                    <img
+                                        x-ref="image"
+                                        x-show="! broken"
+                                        x-on:error="broken = true"
+                                        src="{{ $media->url() }}"
+                                        alt="{{ $media->featured_for_item_id !== null ? __(':item, the featured photo', ['item' => $this->listing->name]) : __(':item, photo :number', ['item' => $this->listing->name, 'number' => $loop->iteration]) }}"
+                                        class="aspect-video w-full rounded-md object-cover"
+                                    />
+                                    <div x-show="broken" style="display: none" class="flex aspect-video flex-col items-center justify-center gap-1 rounded-md bg-zinc-100 text-center dark:bg-white/10">
+                                        <flux:icon.photo class="text-zinc-400 dark:text-zinc-500" />
+                                        <flux:text size="sm">{{ __('This image cannot be shown') }}</flux:text>
+                                    </div>
+                                </div>
                             @else
                                 <div class="flex aspect-video items-center justify-center rounded-md bg-zinc-100 dark:bg-white/10">
                                     <flux:icon :icon="$media->media_type === MediaType::Video ? 'film' : 'document-text'" />
@@ -1008,13 +1201,13 @@ new #[Title('Listing')] class extends Component {
 
                             <div class="flex flex-wrap items-center gap-1">
                                 @if ($media->featured_for_item_id !== null)
-                                    <flux:badge color="amber" size="sm">{{ __('Featured') }}</flux:badge>
+                                    <flux:badge color="zinc" size="sm">{{ __('Featured') }}</flux:badge>
                                 @elseif ($this->canEdit && $media->media_type === MediaType::Image)
-                                    <flux:button size="xs" variant="ghost" wire:click="feature({{ $media->id }})">{{ __('Feature') }}</flux:button>
+                                    <flux:button size="xs" variant="ghost" class="max-sm:h-10! max-sm:px-3!" wire:click="feature({{ $media->id }})">{{ __('Feature') }}</flux:button>
                                 @endif
 
                                 @if ($this->canEdit)
-                                    <flux:button size="xs" variant="ghost" wire:click="removeMedia({{ $media->id }})" wire:confirm="{{ __('Remove this file from the gallery?') }}">{{ __('Remove') }}</flux:button>
+                                    <flux:button size="xs" variant="ghost" class="max-sm:h-10! max-sm:px-3!" wire:click="confirmRemoval('media', {{ $media->id }})">{{ __('Remove') }}</flux:button>
                                 @endif
                             </div>
                         </flux:card>
@@ -1105,6 +1298,25 @@ new #[Title('Listing')] class extends Component {
                 </flux:modal>
             @endcan
         @endif
+
+        <flux:modal name="confirm-removal" class="md:w-[28rem]">
+            @if ($this->removal)
+                <form wire:submit="remove" class="space-y-6">
+                    <div>
+                        <flux:heading size="lg">{{ $this->removal['heading'] }}</flux:heading>
+                        <flux:text class="mt-2">{{ $this->removal['text'] }}</flux:text>
+                    </div>
+
+                    <div class="flex justify-end gap-2">
+                        <flux:modal.close>
+                            <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                        </flux:modal.close>
+
+                        <flux:button type="submit" variant="danger">{{ $this->removal['button'] }}</flux:button>
+                    </div>
+                </form>
+            @endif
+        </flux:modal>
 
         <flux:modal name="stop-form" class="md:w-[32rem]">
             <form wire:submit="saveStop" class="space-y-6">
