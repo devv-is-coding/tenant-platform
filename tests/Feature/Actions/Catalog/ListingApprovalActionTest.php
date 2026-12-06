@@ -45,7 +45,7 @@ test('a listing goes from draft to pending, approved and published, each step au
     $tenant = catalogAgency();
     $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
     $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
-    $item = Item::factory()->create(['created_by' => $staff->id]);
+    $item = Item::factory()->readyToSend()->create(['created_by' => $staff->id]);
     $workflow = app(ListingApprovalAction::class);
 
     $workflow->submit($staff, $item);
@@ -68,7 +68,7 @@ test('a rejected listing carries the reason and can be sent again', function () 
     $tenant = catalogAgency();
     $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
     $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
-    $item = Item::factory()->pending()->create();
+    $item = Item::factory()->pending()->readyToSend()->create();
     $workflow = app(ListingApprovalAction::class);
 
     $workflow->reject($manager, $item, ['rejection_reason' => ' Add the pickup time. ']);
@@ -117,6 +117,45 @@ test('a step the listing\'s status does not allow is refused, and nothing change
     'taking an approved listing off sale' => [fn () => Item::factory()->approved()->create(['name' => 'Bohol Day Tour']), 'unpublish', 'Bohol Day Tour is approved, so it cannot be taken off sale.'],
 ]);
 
+test('a listing missing what it needs is not sent, and says what is missing', function (Closure $makeItem, string $missing) {
+    $tenant = catalogAgency();
+    $item = $makeItem();
+
+    expect(fn () => app(ListingApprovalAction::class)->submit(User::factory()->role(Role::Staff)->for($tenant)->create(), $item))
+        ->toThrow(ValidationException::class, "Finish the listing before sending it: {$missing}.");
+
+    expect([$item->fresh()?->item_status, AuditEvent::query()->count()])->toBe([ItemStatus::Draft, 0]);
+})->with([
+    'an empty tour' => [fn () => Item::factory()->create(), 'at least one option on sale, a featured image, at least one stop on the route'],
+    'a tour whose only option is off' => [function (): Item {
+        $item = Item::factory()->readyToSend()->create();
+        $item->options()->update(['is_active' => false]);
+
+        return $item;
+    }, 'at least one option on sale'],
+    'a tour with no stop' => [function (): Item {
+        $item = Item::factory()->readyToSend()->create();
+        $item->itineraryStops()->delete();
+
+        return $item;
+    }, 'at least one stop on the route'],
+    'a hotel with no featured image' => [function (): Item {
+        $item = Item::factory()->hotel()->readyToSend()->create();
+        $item->media()->update(['featured_for_item_id' => null]);
+
+        return $item;
+    }, 'a featured image'],
+]);
+
+test('a hotel or visa needs no stop to be sent', function () {
+    $tenant = catalogAgency();
+    $hotel = Item::factory()->hotel()->readyToSend()->create();
+
+    app(ListingApprovalAction::class)->submit(User::factory()->role(Role::Staff)->for($tenant)->create(), $hotel);
+
+    expect($hotel->fresh()?->item_status)->toBe(ItemStatus::Pending);
+});
+
 test('a rejection needs a reason', function () {
     $tenant = catalogAgency();
     $item = Item::factory()->pending()->create();
@@ -130,7 +169,7 @@ test('a rejection needs a reason', function () {
 test('staff cannot approve a listing, their own included', function () {
     $tenant = catalogAgency();
     $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
-    $item = Item::factory()->create(['created_by' => $staff->id]);
+    $item = Item::factory()->readyToSend()->create(['created_by' => $staff->id]);
     $workflow = app(ListingApprovalAction::class);
     $workflow->submit($staff, $item);
 
@@ -143,7 +182,7 @@ test('a decider sending their own listing approves it as they send it, audited o
     Event::fake([ListingDecided::class]);
     $tenant = catalogAgency();
     $decider = User::factory()->role($role)->for($tenant)->create();
-    $item = Item::factory()->create(['created_by' => $decider->id]);
+    $item = Item::factory()->readyToSend()->create(['created_by' => $decider->id]);
 
     app(ListingApprovalAction::class)->submit($decider, $item);
 
@@ -162,7 +201,7 @@ test('an agency that asks for no approval publishes a listing the moment it is s
     $tenant = catalogAgency();
     Settings::current()->update(['requires_listing_approval' => false]);
     $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
-    $item = Item::factory()->create();
+    $item = Item::factory()->readyToSend()->create();
 
     app(ListingApprovalAction::class)->submit($staff, $item);
 

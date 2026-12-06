@@ -22,6 +22,8 @@ use App\Models\Media;
 use App\Models\Option;
 use App\Models\Settings;
 use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Catalog\ListingReadiness;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -214,9 +216,16 @@ new #[Title('Listing')] class extends Component {
         }
 
         unset($this->listing);
-        $item = $workflow->submit(Auth::user(), $this->current());
 
-        unset($this->listing);
+        try {
+            $item = $workflow->submit(Auth::user(), $this->current());
+        } catch (ValidationException $refused) {
+            Flux::modal('send-listing')->close();
+
+            throw $refused;
+        }
+
+        unset($this->listing, $this->readiness);
         Flux::modals()->close();
         Flux::toast(variant: 'success', text: match ($item->item_status) {
             ItemStatus::Published => __(':item is on sale.', ['item' => $item->name]),
@@ -500,6 +509,37 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
+     * Get what sending the listing needs, and whether it has each.
+     *
+     * @return list<array{label: string, met: bool}>
+     */
+    #[Computed]
+    public function readiness(): array
+    {
+        return $this->listing === null ? [] : app(ListingReadiness::class)->checksFor($this->listing);
+    }
+
+    /**
+     * Determine whether the listing has everything sending needs.
+     */
+    #[Computed]
+    public function isReadyToSend(): bool
+    {
+        return collect($this->readiness)->every(fn (array $check): bool => $check['met']);
+    }
+
+    /**
+     * Get the manager who sent a rejected listing back, if they still exist.
+     */
+    #[Computed]
+    public function rejectedBy(): ?User
+    {
+        return $this->listing?->item_status === ItemStatus::Rejected && $this->listing->approved_by !== null
+            ? User::query()->find($this->listing->approved_by)
+            : null;
+    }
+
+    /**
      * Determine whether the signed-in user's own sending approves the
      * listing, as a manager's or the Admin's does.
      */
@@ -643,14 +683,6 @@ new #[Title('Listing')] class extends Component {
                 @can('delete', $this->listing)
                     <flux:button variant="ghost" icon="trash" wire:click="deleteListing" wire:confirm="{{ __('Delete this listing? It leaves the catalog and can no longer be booked; bookings already made on it stand.') }}">{{ __('Delete') }}</flux:button>
                 @endcan
-
-                @if ($this->listing->item_status->isEditable())
-                    @can('submit', $this->listing)
-                        <flux:modal.trigger name="send-listing">
-                            <flux:button variant="primary" icon="paper-airplane">{{ $this->publishesAtOnce ? __('Publish now') : __('Send for approval') }}</flux:button>
-                        </flux:modal.trigger>
-                    @endcan
-                @endif
             </div>
         @endif
     </div>
@@ -664,9 +696,7 @@ new #[Title('Listing')] class extends Component {
     @endif
 
     @if ($this->listing?->item_status === ItemStatus::Rejected && $this->listing->rejection_reason)
-        <flux:callout variant="warning" icon="exclamation-triangle" :heading="__('A manager sent this listing back')">
-            <flux:callout.text>{{ $this->listing->rejection_reason }}</flux:callout.text>
-        </flux:callout>
+        <x-tenant.listing-sent-back :listing="$this->listing" :rejected-by="$this->rejectedBy" />
     @elseif ($this->listing && ! $this->listing->item_status->isEditable())
         <flux:callout icon="lock-closed" :heading="__('This listing is :status, so it cannot be changed.', ['status' => mb_strtolower($this->listing->item_status->label())])">
             <flux:callout.text>{{ __('Only a draft or a listing a manager sent back can be changed.') }}</flux:callout.text>
@@ -946,6 +976,38 @@ new #[Title('Listing')] class extends Component {
 
         @if ($this->listing->item_status->isEditable())
             @can('submit', $this->listing)
+                <flux:card class="flex flex-col gap-4">
+                    <div>
+                        <flux:heading size="lg" level="2">{{ __('Ready to send?') }}</flux:heading>
+                        <flux:text class="mt-1">{{ $this->publishesAtOnce ? __('Once these are done, publish it: your agency asks for no approval, so it goes on sale at once.') : __('Once these are done, send it to a manager for approval.') }}</flux:text>
+                    </div>
+
+                    @if ($this->listing->item_status === ItemStatus::Rejected && $this->listing->rejection_reason)
+                        <x-tenant.listing-sent-back :listing="$this->listing" :rejected-by="$this->rejectedBy" />
+                    @endif
+
+                    <ul class="flex flex-col gap-2">
+                        @foreach ($this->readiness as $check)
+                            <li class="flex items-center gap-2" wire:key="readiness-{{ $loop->index }}">
+                                <flux:icon :icon="$check['met'] ? 'check-circle' : 'minus-circle'" variant="mini" @class(['shrink-0', 'text-zinc-800 dark:text-white' => $check['met'], 'text-zinc-400 dark:text-zinc-500' => ! $check['met']]) />
+                                <flux:text @class(['text-zinc-800 dark:text-white' => $check['met']])>
+                                    {{ $check['label'] }}
+                                    <span class="sr-only">{{ $check['met'] ? __('(done)') : __('(still needed)') }}</span>
+                                </flux:text>
+                            </li>
+                        @endforeach
+                    </ul>
+
+                    <flux:error name="readiness" />
+                    <flux:error name="status" />
+
+                    <div class="flex justify-end">
+                        <flux:modal.trigger name="send-listing">
+                            <flux:button variant="primary" icon="paper-airplane" :disabled="! $this->isReadyToSend">{{ $this->publishesAtOnce ? __('Publish now') : __('Send for approval') }}</flux:button>
+                        </flux:modal.trigger>
+                    </div>
+                </flux:card>
+
                 <flux:modal name="send-listing" class="md:w-[28rem]">
                     <form wire:submit="submit" class="space-y-6">
                         <div>

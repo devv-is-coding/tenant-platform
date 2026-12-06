@@ -51,6 +51,20 @@ function draftTour(): Item
     return $tour;
 }
 
+/**
+ * The draft tour with what sending needs: an option on sale, a featured
+ * image and a stop within its dates. Call inside the agency.
+ */
+function readyTour(): Item
+{
+    $tour = draftTour();
+    Option::factory()->for($tour)->create(['name' => 'Standard seat']);
+    Media::factory()->for($tour)->featured()->create();
+    ItineraryStop::factory()->for($tour)->create(['location' => 'Sapporo', 'starts_on' => '2026-12-02', 'ends_on' => '2026-12-04']);
+
+    return $tour;
+}
+
 test('staff open the catalog on the agency\'s domain', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     withinTenant($tenant, fn (): Item => Item::factory()->create(['name' => 'Hokkaido Winter Tour']));
@@ -81,6 +95,7 @@ test('staff write a tour, give it a stop and an option, and send it for approval
         ->assertHasNoErrors();
 
     $tour = Item::query()->sole();
+    withinTenant($tenant, fn (): Media => Media::factory()->for($tour)->featured()->create());
 
     listingPage($tenant, $staff, ['listing' => $tour->id])
         ->call('openStop')
@@ -104,7 +119,7 @@ test('staff write a tour, give it a stop and an option, and send it for approval
 test('a manager sending their own listing is told it is approved, and where to put it on sale', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
-    $tour = withinTenant($tenant, fn (): Item => draftTour());
+    $tour = withinTenant($tenant, fn (): Item => readyTour());
 
     listingPage($tenant, $manager, ['listing' => $tour->id])
         ->call('submit')
@@ -115,7 +130,7 @@ test('a manager sending their own listing is told it is approved, and where to p
 
 test('sending a listing saves the details edited since the last save first', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
-    $tour = withinTenant($tenant, fn (): Item => draftTour());
+    $tour = withinTenant($tenant, fn (): Item => readyTour());
 
     listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
         ->set('name', 'Hokkaido Snow Festival Tour')
@@ -127,7 +142,7 @@ test('sending a listing saves the details edited since the last save first', fun
 
 test('a listing whose edited details are invalid is not sent, and the error shows on the field', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
-    $tour = withinTenant($tenant, fn (): Item => draftTour());
+    $tour = withinTenant($tenant, fn (): Item => readyTour());
 
     listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
         ->set('name', '')
@@ -142,7 +157,7 @@ test('the send action says what will happen: sent for approval, or on sale at on
     $tour = withinTenant($tenant, function () use ($requiresApproval): Item {
         Settings::current()->update(['requires_listing_approval' => $requiresApproval]);
 
-        return draftTour();
+        return readyTour();
     });
 
     listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
@@ -154,6 +169,32 @@ test('the send action says what will happen: sent for approval, or on sale at on
     'approval asked for' => [true, 'Send for approval', ItemStatus::Pending],
     'no approval asked for' => [false, 'Publish now', ItemStatus::Published],
 ]);
+
+test('an empty listing lists what it still needs, and is not sent', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => draftTour());
+
+    $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->assertSeeInOrder(['Ready to send?', 'At least one option on sale', 'A featured image', 'At least one stop on the route'])
+        ->call('submit');
+
+    expect($page->errors()->first('readiness'))->toBe('Finish the listing before sending it: at least one option on sale, a featured image, at least one stop on the route.')
+        ->and($tour->fresh()?->item_status)->toBe(ItemStatus::Draft);
+});
+
+test('a listing a manager sent back repeats the reason beside sending, with who sent it back and when', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $manager = User::factory()->role(Role::Manager)->for($tenant)->create(['first_name' => 'Rosa', 'last_name' => 'Villanueva']);
+    $tour = withinTenant($tenant, function () use ($manager): Item {
+        $tour = readyTour();
+        $tour->forceFill(['item_status' => ItemStatus::Rejected, 'rejection_reason' => 'Add the pickup time.', 'rejected_at' => '2026-12-03 09:00:00', 'approved_by' => $manager->id])->save();
+
+        return $tour;
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->assertSeeInOrder(['Ready to send?', 'Rosa Villanueva sent it back on Dec 3, 2026', 'Add the pickup time.']);
+});
 
 test('a stop outside the tour\'s dates is refused, under the stop form\'s own field', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
