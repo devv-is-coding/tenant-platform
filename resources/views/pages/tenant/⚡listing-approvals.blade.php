@@ -260,7 +260,7 @@ new #[Title('Listing approvals')] class extends Component {
     @endif
 
     <div class="grid gap-6 lg:grid-cols-2">
-        <section class="flex flex-col gap-4">
+        <flux:card class="flex flex-col gap-4">
             <flux:heading size="lg" level="2">{{ __('Waiting for a decision') }}</flux:heading>
 
             <flux:table>
@@ -302,9 +302,9 @@ new #[Title('Listing approvals')] class extends Component {
                     @endforelse
                 </flux:table.rows>
             </flux:table>
-        </section>
+        </flux:card>
 
-        <section class="flex flex-col gap-4">
+        <flux:card class="flex flex-col gap-4">
             <flux:heading size="lg" level="2">{{ __('Approved, not on sale yet') }}</flux:heading>
 
             <flux:table>
@@ -348,7 +348,7 @@ new #[Title('Listing approvals')] class extends Component {
                     @endforelse
                 </flux:table.rows>
             </flux:table>
-        </section>
+        </flux:card>
     </div>
 
     @if ($this->recentlyDecided->isNotEmpty())
