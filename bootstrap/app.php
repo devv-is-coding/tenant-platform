@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureTenantHasFeature;
 use App\Http\Middleware\InitializeTenancyUnlessCentral;
 use App\Http\Middleware\PreventWritesWhileTenantIsRestricted;
 use App\Http\Middleware\TrustConfiguredProxies;
+use App\Services\Audit\SuspiciousActivityRecorder;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\StartSession;
 use Stancl\Tenancy\Middleware\InitializeTenancyByDomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -73,4 +75,18 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // A signed-in user refused on an agency's domain, and a sign-in locked
+        // for too many tries, go into the log as suspicious activity (CP-12).
+        // Neither is ever reported, so both are caught as they render;
+        // returning nothing keeps the usual 403 or 429.
+        $exceptions->render(function (HttpExceptionInterface $refusal, Request $request): null {
+            match ($refusal->getStatusCode()) {
+                403 => app(SuspiciousActivityRecorder::class)->refusedAccess($request, $refusal),
+                429 => app(SuspiciousActivityRecorder::class)->lockedOutSignIn($request),
+                default => null,
+            };
+
+            return null;
+        });
     })->create();

@@ -149,7 +149,7 @@ class NavigationMenu
         if ($user->can('viewAny', AuditEvent::class)) {
             $records[] = $this->link(
                 __('Audit log'),
-                __('Who changed what at the agency, and what the platform did.'),
+                __('Who changed what, what the platform did, and suspicious sign-ins.'),
                 route('tenant.audit'),
                 'clipboard-document-list',
                 'tenant.audit',
