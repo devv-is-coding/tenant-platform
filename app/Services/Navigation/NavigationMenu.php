@@ -13,6 +13,7 @@ use App\Models\Booking;
 use App\Models\CheckIn;
 use App\Models\CustomerTransfer;
 use App\Models\Item;
+use App\Models\Payment;
 use App\Models\PlanChangeRequest;
 use App\Models\Refund;
 use App\Models\RestoreRequest;
@@ -95,7 +96,8 @@ class NavigationMenu
     /**
      * Get the sections for a staff member on their agency's own domain: the
      * dashboard; for its Managers and Admin an Approvals menu with the
-     * decisions waiting on them; and for its Admin an Agency menu with how the agency runs
+     * decisions waiting on them and a Money menu with its payments; and for
+     * its Admin an Agency menu with how the agency runs
      * (team, settings, app branding) and its records with the platform
      * (plan and billing, audit log, restore requests).
      *
@@ -170,6 +172,7 @@ class NavigationMenu
         ]));
 
         $approvals = $this->approvalLinks($user);
+        $money = $this->moneyLinks($user);
 
         // Every member of staff sees the bookings; the count is the decisions
         // waiting on those who take them.
@@ -203,8 +206,32 @@ class NavigationMenu
             ...$reviews,
             ...$checkIn,
             ...($approvals === [] ? [] : [$this->dropdown(__('Approvals'), 'check-badge', [$this->group(null, $approvals)], count: $this->counts($user, true)['decisions'])]),
+            ...($money === [] ? [] : [$this->dropdown(__('Money'), 'banknotes', [$this->group(null, $money)])]),
             ...($groups === [] ? [] : [$this->dropdown(__('Agency'), 'building-office', $groups)]),
         ];
+    }
+
+    /**
+     * Get the agency's money views (CP-11): every payment, for its Managers
+     * and its Admin.
+     *
+     * @return list<NavLink>
+     */
+    private function moneyLinks(User $user): array
+    {
+        $links = [];
+
+        if ($user->can('viewAny', Payment::class)) {
+            $links[] = $this->link(
+                __('Payments'),
+                __('Every payment taken, what came in, went back and is still owed.'),
+                route('tenant.payments'),
+                'banknotes',
+                'tenant.payments',
+            );
+        }
+
+        return $links;
     }
 
     /**

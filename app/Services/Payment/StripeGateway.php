@@ -135,6 +135,33 @@ class StripeGateway
     }
 
     /**
+     * Ask Stripe how one of the agency's invoices stands: whether and when it
+     * was paid, how much, and where its pages are.
+     *
+     * @return array{id: string, status: string, amount_paid: int, currency: string, paid_at: int|null, invoice_pdf: string|null, hosted_invoice_url: string|null}
+     *
+     * @throws LogicException inside a database transaction
+     * @throws ApiErrorException when Stripe refuses
+     */
+    public function retrieveInvoice(string $invoiceId): array
+    {
+        $this->ensureNoOpenTransaction();
+
+        $invoice = $this->stripe()->invoices->retrieve($invoiceId);
+        $paidAt = $invoice->status_transitions->paid_at ?? null;
+
+        return [
+            'id' => $invoice->id,
+            'status' => (string) $invoice->status,
+            'amount_paid' => $invoice->amount_paid,
+            'currency' => $invoice->currency,
+            'paid_at' => is_int($paidAt) ? $paidAt : null,
+            'invoice_pdf' => $invoice->invoice_pdf,
+            'hosted_invoice_url' => $invoice->hosted_invoice_url,
+        ];
+    }
+
+    /**
      * Find the PaymentIntent that paid an invoice, which a later refund of
      * that money goes back through.
      *

@@ -34,6 +34,19 @@ enum PaymentRecordStatus: int
     }
 
     /**
+     * Get the Flux badge color the status is shown in.
+     */
+    public function color(): string
+    {
+        return match ($this) {
+            self::Pending => 'zinc',
+            self::Succeeded => 'green',
+            self::Failed => 'red',
+            self::Refunded, self::PartiallyRefunded => 'blue',
+        };
+    }
+
+    /**
      * Determine if this payment counts toward the booking's paid amount.
      */
     public function countsAsPaid(): bool

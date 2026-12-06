@@ -114,7 +114,7 @@ class StripeWebhookController extends Controller
             $this->payments->recordFromGateway(
                 $booking,
                 Money::ofMinor($amountPaid, strtoupper($invoice['currency'])),
-                'stripe:invoice:'.$invoice['id'],
+                PaymentService::stripeInvoiceKey($invoice['id']),
                 is_int($paidAt) ? CarbonImmutable::createFromTimestamp($paidAt) : now(),
                 $this->gateway->paymentIntentOfInvoice($invoice['id']),
             );

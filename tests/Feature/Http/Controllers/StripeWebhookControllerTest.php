@@ -69,18 +69,6 @@ function invoicePaidEvent(Tenant $tenant, string $reference, int $amountPaidMino
     ];
 }
 
-/**
- * The invoice's payment, as Stripe lists it.
- *
- * @return array<string, array<string, mixed>>
- */
-function invoicePaidThrough(string $paymentIntentId): array
-{
-    return ['GET /v1/invoice_payments' => ['object' => 'list', 'data' => [
-        ['id' => 'inpay_1', 'object' => 'invoice_payment', 'status' => 'paid', 'payment' => ['type' => 'payment_intent', 'payment_intent' => $paymentIntentId]],
-    ]]];
-}
-
 beforeEach(function () {
     config(['cashier.webhook.secret' => 'whsec_test']);
 });

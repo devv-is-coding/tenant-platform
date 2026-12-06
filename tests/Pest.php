@@ -334,6 +334,19 @@ function stay(string $startsOn, string $endsOn): DateRange
 }
 
 /**
+ * Stripe's answer listing an invoice's payment, made through the
+ * PaymentIntent, for fakeStripe().
+ *
+ * @return array<string, array<string, mixed>>
+ */
+function invoicePaidThrough(string $paymentIntentId): array
+{
+    return ['GET /v1/invoice_payments' => ['object' => 'list', 'data' => [
+        ['id' => 'inpay_1', 'object' => 'invoice_payment', 'status' => 'paid', 'payment' => ['type' => 'payment_intent', 'payment_intent' => $paymentIntentId]],
+    ]]];
+}
+
+/**
  * Answer the app's Stripe calls for this test instead of Stripe: Cashier's
  * client comes from the container, which is rebuilt for every test, so
  * nothing carries over. Answers are keyed "METHOD /v1/path", as an array or
