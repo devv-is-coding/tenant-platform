@@ -659,9 +659,12 @@ new #[Title('Listing')] class extends Component {
 <div class="flex flex-col gap-8">
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
-            <flux:link :href="route('tenant.catalog')" wire:navigate class="text-sm">{{ __('Catalog') }}</flux:link>
+            <flux:link :href="route('tenant.catalog')" variant="subtle" class="inline-flex items-center gap-1 text-sm" wire:navigate>
+                <flux:icon.chevron-left variant="micro" />
+                {{ __('Catalog') }}
+            </flux:link>
 
-            <div class="mt-1 flex flex-wrap items-center gap-3">
+            <div class="mt-4 flex flex-wrap items-center gap-3">
                 <flux:heading size="xl" level="1">{{ $this->listing?->name ?? __('New :type', ['type' => mb_strtolower($this->itemType->label())]) }}</flux:heading>
 
                 @if ($this->listing)
@@ -669,7 +672,13 @@ new #[Title('Listing')] class extends Component {
                 @endif
             </div>
 
-            <flux:text class="mt-1">{{ $this->itemType->label() }}</flux:text>
+            @if ($this->listing)
+                <flux:text class="mt-1">{{ $this->itemType->label() }}</flux:text>
+            @else
+                <flux:text class="mt-1">{{ $this->itemType->allowsItinerary()
+                    ? __('Start with its details. Once it is saved, you add its stops, the options customers book, booking questions and the gallery.')
+                    : __('Start with its details. Once it is saved, you add the options customers book, booking questions and the gallery.') }}</flux:text>
+            @endif
         </div>
 
         @if ($this->listing)
@@ -702,8 +711,6 @@ new #[Title('Listing')] class extends Component {
             <flux:callout.text>{{ __('Only a draft or a listing a manager sent back can be changed.') }}</flux:callout.text>
         </flux:callout>
     @endif
-
-    <flux:error name="listing" />
 
     <form wire:submit="save" class="flex flex-col gap-6">
         <fieldset class="contents" @disabled(! $this->canEdit)>
@@ -747,14 +754,15 @@ new #[Title('Listing')] class extends Component {
 
                     <flux:textarea wire:model="amenities" :label="__('Amenities')" :description="__('One per line.')" rows="4" />
                 @endif
+
+                @if ($this->canEdit)
+                    <div class="flex flex-wrap items-center justify-end gap-3 border-t border-zinc-200 pt-4 dark:border-white/10">
+                        <flux:error name="listing" class="me-auto" />
+                        <flux:button type="submit" variant="primary">{{ $this->listing ? __('Save details') : __('Save draft') }}</flux:button>
+                    </div>
+                @endif
             </flux:card>
         </fieldset>
-
-        @if ($this->canEdit)
-            <div class="flex justify-end">
-                <flux:button type="submit" variant="primary">{{ $this->listing ? __('Save details') : __('Save draft') }}</flux:button>
-            </div>
-        @endif
     </form>
 
     @if ($this->listing)
