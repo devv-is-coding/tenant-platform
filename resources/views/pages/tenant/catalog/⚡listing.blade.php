@@ -1097,7 +1097,7 @@ new #[Title('Listing')] class extends Component {
                             @if ($this->hasUnsavedDetails)
                                 <flux:text size="sm">{{ __('Unsaved changes') }}</flux:text>
                             @else
-                                <flux:text size="sm" wire:show="$dirty(['{{ implode("', '", $this->detailFields) }}'])" wire:cloak>{{ __('Unsaved changes') }}</flux:text>
+                                <flux:text size="sm" wire:show="$dirty({{ \Illuminate\Support\Js::from($this->detailFields) }})" wire:cloak>{{ __('Unsaved changes') }}</flux:text>
                             @endif
 
                             <flux:button type="submit" variant="primary">{{ $this->listing ? __('Save details') : __('Save draft') }}</flux:button>

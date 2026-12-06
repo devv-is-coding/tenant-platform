@@ -215,6 +215,18 @@ test('edited details are flagged as unsaved until they are saved', function () {
     expect([$whenOpened, $whenEdited, $page->instance()->hasUnsavedDetails])->toBe([false, true, false]);
 });
 
+test('the unsaved-changes line watches every detail field in the browser', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => draftTour());
+
+    $html = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])->html();
+    preg_match('/wire:show="([^"]*)"[^>]*>\s*Unsaved changes/', $html, $match);
+    $expression = html_entity_decode($match[1] ?? '', ENT_QUOTES);
+
+    expect($expression)->toStartWith('$dirty(')->toEndWith(')')
+        ->toContain('name')->toContain('description')->toContain('meeting_point');
+});
+
 test('a stop outside the tour\'s dates is refused, under the stop form\'s own field', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $tour = withinTenant($tenant, fn (): Item => draftTour());
