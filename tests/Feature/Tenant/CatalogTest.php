@@ -270,12 +270,44 @@ test('a listing waiting for approval cannot be changed from its page', function 
     withinTenant($tenant, fn () => TourProfile::factory()->for($pending)->create());
 
     listingPage($tenant, User::factory()->role(Role::Manager)->for($tenant)->create(), ['listing' => $pending->id])
-        ->assertSee('This listing is pending approval, so it cannot be changed.')
+        ->assertSee('Waiting for a manager\'s decision')
+        ->assertDontSee('Save details')
         ->set('name', 'After')
         ->call('save')
         ->assertForbidden();
 
     expect($pending->fresh()?->name)->toBe('Before');
+});
+
+test('a listing on sale reads as a summary, and tells staff who can change it and how', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, function (): Item {
+        $tour = readyTour();
+        $tour->forceFill(['item_status' => ItemStatus::Published])->save();
+        $tour->tourProfile()->update(['meeting_point' => 'NAIA Terminal 3']);
+
+        return $tour;
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->assertSeeInOrder(['On sale in the app', 'ask a manager to take it off sale', 'Meeting point', 'NAIA Terminal 3'])
+        ->assertDontSee(['Save details', 'Take off sale']);
+});
+
+test('a manager takes a listing off sale from its page; staff cannot', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => Item::factory()->published()->create());
+    withinTenant($tenant, fn () => TourProfile::factory()->for($tour)->create());
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('unpublish')
+        ->assertForbidden();
+
+    listingPage($tenant, User::factory()->role(Role::Manager)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('unpublish')
+        ->assertSee('Approved, not on sale yet');
+
+    expect($tour->fresh()?->item_status)->toBe(ItemStatus::Approved);
 });
 
 test('without Catalog in its plan an agency cannot start a listing', function () {
