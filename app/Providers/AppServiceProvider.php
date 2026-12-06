@@ -25,11 +25,13 @@ use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Plans\PlanFeatureMatrix;
+use App\Services\Storage\ImageKitAdapter;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Filesystem\FilesystemManager;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Date;
@@ -41,6 +43,7 @@ use Illuminate\Validation\Rules\Password;
 use Laravel\Cashier\Cashier;
 use Laravel\Passkeys\Passkeys;
 use Laravel\Sanctum\Sanctum;
+use League\Flysystem\Filesystem as Flysystem;
 use Livewire\Blaze\Blaze;
 
 class AppServiceProvider extends ServiceProvider
@@ -186,13 +189,28 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Register `s3-via-app`: S3 under another name, for Livewire's temporary
-     * uploads (the `uploads` disk). Livewire sends files straight from the
-     * browser to the bucket only for a driver named `s3`; under this name they
-     * still go through the app, and land where every node can read them.
+     * Register the app's own storage drivers.
+     *
+     * `s3-via-app`: S3 under another name, for Livewire's temporary uploads
+     * (the `uploads` disk). Livewire sends files straight from the browser to
+     * the bucket only for a driver named `s3`; under this name they still go
+     * through the app, and land where every node can read them.
+     *
+     * `imagekit`: agencies' public files on ImageKit (ImageKitAdapter), when
+     * AGENCY_MEDIA_DRIVER=imagekit.
      */
     protected function configureStorageDrivers(): void
     {
         Storage::extend('s3-via-app', fn (Application $app, array $config): Filesystem => $app->make(FilesystemManager::class)->createS3Driver($config));
+
+        Storage::extend('imagekit', function (Application $app, array $config): Filesystem {
+            $adapter = new ImageKitAdapter(
+                (string) ($config['private_key'] ?? ''),
+                (string) ($config['url'] ?? ''),
+                (string) ($config['root'] ?? ''),
+            );
+
+            return new FilesystemAdapter(new Flysystem($adapter, $config), $adapter, $config);
+        });
     }
 }

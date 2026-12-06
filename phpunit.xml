@@ -42,6 +42,8 @@
             development database, where RefreshDatabase wipes it.
         -->
         <server name="AGENCY_FILES_DRIVER" value="local" force="true"/>
+        <!-- Never the real ImageKit account; ImageKitDiskTest fakes it. -->
+        <server name="AGENCY_MEDIA_DRIVER" value="" force="true"/>
         <server name="APP_ENV" value="testing" force="true"/>
         <server name="APP_MAINTENANCE_DRIVER" value="file" force="true"/>
         <server name="BCRYPT_ROUNDS" value="4" force="true"/>
