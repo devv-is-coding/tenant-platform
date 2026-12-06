@@ -307,94 +307,99 @@ new #[Title('Refunds')] class extends Component {
         @endfeature
     @endif
 
-    <section class="flex flex-col gap-4">
-        <flux:heading size="lg" level="2">{{ __('Waiting for a decision') }}</flux:heading>
+    <div class="grid gap-6 lg:grid-cols-2">
+        <flux:card class="flex flex-col gap-4">
+            <flux:heading size="lg" level="2">{{ __('Waiting for a decision') }}</flux:heading>
 
-        <flux:table>
-            <flux:table.columns>
-                <flux:table.column>{{ __('Booking') }}</flux:table.column>
-                <flux:table.column align="end">{{ __('Asked for') }}</flux:table.column>
-                <flux:table.column class="max-md:hidden" align="end">{{ __('Paid on booking') }}</flux:table.column>
-                <flux:table.column class="max-lg:hidden">{{ __('Reason') }}</flux:table.column>
-                <flux:table.column></flux:table.column>
-            </flux:table.columns>
+            <flux:table>
+                <flux:table.columns>
+                    <flux:table.column>{{ __('Booking') }}</flux:table.column>
+                    <flux:table.column align="end">{{ __('Asked for') }}</flux:table.column>
+                    <flux:table.column class="max-md:hidden" align="end">{{ __('Paid on booking') }}</flux:table.column>
+                    <flux:table.column class="max-xl:hidden">{{ __('Reason') }}</flux:table.column>
+                    <flux:table.column></flux:table.column>
+                </flux:table.columns>
 
-            <flux:table.rows>
-                @forelse ($this->requested as $refund)
-                    <flux:table.row :key="$refund->id">
-                        <flux:table.cell>
-                            <span class="font-medium">{{ $refund->booking?->reference }}</span>
-                            <flux:text size="sm"><x-tenant.masked>{{ $refund->booking?->customer_name }}</x-tenant.masked> · {{ $refund->requested_at?->diffForHumans() }}</flux:text>
-                        </flux:table.cell>
+                <flux:table.rows>
+                    @forelse ($this->requested as $refund)
+                        <flux:table.row :key="$refund->id">
+                            <flux:table.cell>
+                                <span class="font-medium">{{ $refund->booking?->reference }}</span>
+                                <flux:text size="sm"><x-tenant.masked>{{ $refund->booking?->customer_name }}</x-tenant.masked> · {{ $refund->requested_at?->diffForHumans() }}</flux:text>
+                                @if (filled($refund->reason))
+                                    <flux:text size="sm" class="mt-1 whitespace-normal xl:hidden">{{ __('Reason: :reason', ['reason' => $refund->reason]) }}</flux:text>
+                                @endif
+                            </flux:table.cell>
 
-                        <flux:table.cell align="end"><x-tenant.masked>{{ $refund->amount->format() }}</x-tenant.masked></flux:table.cell>
+                            <flux:table.cell align="end"><x-tenant.masked>{{ $refund->amount->format() }}</x-tenant.masked></flux:table.cell>
 
-                        <flux:table.cell class="max-md:hidden" align="end"><x-tenant.masked>{{ $refund->booking?->amount_paid->format() }}</x-tenant.masked></flux:table.cell>
+                            <flux:table.cell class="max-md:hidden" align="end"><x-tenant.masked>{{ $refund->booking?->amount_paid->format() }}</x-tenant.masked></flux:table.cell>
 
-                        <flux:table.cell class="max-lg:hidden whitespace-normal">{{ $refund->reason ?? '—' }}</flux:table.cell>
+                            <flux:table.cell class="max-xl:hidden whitespace-normal">{{ $refund->reason ?? '—' }}</flux:table.cell>
 
-                        <flux:table.cell align="end">
-                            <div class="flex justify-end gap-1">
-                                @can('decide', $refund)
-                                    <flux:button size="xs" variant="primary" inset="top bottom" wire:click="confirmApprove({{ $refund->id }})">{{ __('Approve') }}</flux:button>
-                                    <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="confirmReject({{ $refund->id }})">{{ __('Reject') }}</flux:button>
+                            <flux:table.cell align="end">
+                                <div class="flex justify-end gap-1">
+                                    @can('decide', $refund)
+                                        <flux:button size="xs" variant="primary" inset="top bottom" wire:click="confirmApprove({{ $refund->id }})">{{ __('Approve') }}</flux:button>
+                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="confirmReject({{ $refund->id }})">{{ __('Reject') }}</flux:button>
+                                    @endcan
+                                </div>
+                            </flux:table.cell>
+                        </flux:table.row>
+                    @empty
+                        <flux:table.row>
+                            <flux:table.cell colspan="5" class="py-12 text-center whitespace-normal">{{ __('No refunds are waiting for a decision.') }}</flux:table.cell>
+                        </flux:table.row>
+                    @endforelse
+                </flux:table.rows>
+            </flux:table>
+        </flux:card>
+
+        <flux:card class="flex flex-col gap-4">
+            <flux:heading size="lg" level="2">{{ __('Approved, to pay out') }}</flux:heading>
+
+            <flux:table>
+                <flux:table.columns>
+                    <flux:table.column>{{ __('Booking') }}</flux:table.column>
+                    <flux:table.column align="end">{{ __('Amount') }}</flux:table.column>
+                    <flux:table.column class="max-md:hidden">{{ __('Goes back') }}</flux:table.column>
+                    <flux:table.column></flux:table.column>
+                </flux:table.columns>
+
+                <flux:table.rows>
+                    @forelse ($this->toPayOut as $refund)
+                        <flux:table.row :key="$refund->id">
+                            <flux:table.cell>
+                                <span class="font-medium">{{ $refund->booking?->reference }}</span>
+                                <flux:text size="sm"><x-tenant.masked>{{ $refund->booking?->customer_name }}</x-tenant.masked> · {{ $refund->type->label() }}</flux:text>
+                            </flux:table.cell>
+
+                            <flux:table.cell align="end"><x-tenant.masked>{{ $refund->amount->format() }}</x-tenant.masked></flux:table.cell>
+
+                            <flux:table.cell class="max-md:hidden">
+                                {{ $refund->goesThroughStripe() ? __('Through Stripe') : __('By hand') }}
+                                @if ($refund->status === RefundStatus::Failed)
+                                    <flux:badge color="red" size="sm" inset="top bottom">{{ __('Stripe failed it') }}</flux:badge>
+                                @elseif ($refund->stripe_refund_id)
+                                    <flux:badge color="amber" size="sm" inset="top bottom">{{ __('Stripe is working on it') }}</flux:badge>
+                                @endif
+                            </flux:table.cell>
+
+                            <flux:table.cell align="end">
+                                @can('processByHand', $refund)
+                                    <flux:button size="xs" variant="primary" inset="top bottom" wire:click="confirmProcess({{ $refund->id }})">{{ __('Pay out') }}</flux:button>
                                 @endcan
-                            </div>
-                        </flux:table.cell>
-                    </flux:table.row>
-                @empty
-                    <flux:table.row>
-                        <flux:table.cell colspan="5" class="py-12 text-center">{{ __('No refunds are waiting for a decision.') }}</flux:table.cell>
-                    </flux:table.row>
-                @endforelse
-            </flux:table.rows>
-        </flux:table>
-    </section>
-
-    <section class="flex flex-col gap-4">
-        <flux:heading size="lg" level="2">{{ __('Approved, to pay out') }}</flux:heading>
-
-        <flux:table>
-            <flux:table.columns>
-                <flux:table.column>{{ __('Booking') }}</flux:table.column>
-                <flux:table.column align="end">{{ __('Amount') }}</flux:table.column>
-                <flux:table.column class="max-md:hidden">{{ __('Goes back') }}</flux:table.column>
-                <flux:table.column></flux:table.column>
-            </flux:table.columns>
-
-            <flux:table.rows>
-                @forelse ($this->toPayOut as $refund)
-                    <flux:table.row :key="$refund->id">
-                        <flux:table.cell>
-                            <span class="font-medium">{{ $refund->booking?->reference }}</span>
-                            <flux:text size="sm"><x-tenant.masked>{{ $refund->booking?->customer_name }}</x-tenant.masked> · {{ $refund->type->label() }}</flux:text>
-                        </flux:table.cell>
-
-                        <flux:table.cell align="end"><x-tenant.masked>{{ $refund->amount->format() }}</x-tenant.masked></flux:table.cell>
-
-                        <flux:table.cell class="max-md:hidden">
-                            {{ $refund->goesThroughStripe() ? __('Through Stripe') : __('By hand') }}
-                            @if ($refund->status === RefundStatus::Failed)
-                                <flux:badge color="red" size="sm" inset="top bottom">{{ __('Stripe failed it') }}</flux:badge>
-                            @elseif ($refund->stripe_refund_id)
-                                <flux:badge color="amber" size="sm" inset="top bottom">{{ __('Stripe is working on it') }}</flux:badge>
-                            @endif
-                        </flux:table.cell>
-
-                        <flux:table.cell align="end">
-                            @can('processByHand', $refund)
-                                <flux:button size="xs" variant="primary" inset="top bottom" wire:click="confirmProcess({{ $refund->id }})">{{ __('Pay out') }}</flux:button>
-                            @endcan
-                        </flux:table.cell>
-                    </flux:table.row>
-                @empty
-                    <flux:table.row>
-                        <flux:table.cell colspan="4" class="py-12 text-center">{{ __('Every approved refund has been paid out.') }}</flux:table.cell>
-                    </flux:table.row>
-                @endforelse
-            </flux:table.rows>
-        </flux:table>
-    </section>
+                            </flux:table.cell>
+                        </flux:table.row>
+                    @empty
+                        <flux:table.row>
+                            <flux:table.cell colspan="4" class="py-12 text-center whitespace-normal">{{ __('Every approved refund has been paid out.') }}</flux:table.cell>
+                        </flux:table.row>
+                    @endforelse
+                </flux:table.rows>
+            </flux:table>
+        </flux:card>
+    </div>
 
     @if ($this->recentlyClosed->isNotEmpty())
         <section class="flex flex-col gap-4">

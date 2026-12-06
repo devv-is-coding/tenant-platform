@@ -22,12 +22,15 @@ use App\Models\Media;
 use App\Models\Option;
 use App\Models\Settings;
 use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Catalog\ListingReadiness;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -142,7 +145,28 @@ new #[Title('Listing')] class extends Component {
 
     public string $question_choices = '';
 
-    public ?TemporaryUploadedFile $upload = null;
+    /**
+     * Why the listing is being deleted, kept in the audit log.
+     */
+    public string $delete_reason = '';
+
+    /**
+     * The files chosen for the gallery, added as soon as they arrive.
+     *
+     * @var array<int, TemporaryUploadedFile>
+     */
+    public array $uploads = [];
+
+    /**
+     * What the removal confirmation is open for: a stop, a question or a
+     * gallery file, and its id. Set only by confirmRemoval(), never by the
+     * browser.
+     */
+    #[Locked]
+    public ?string $removing = null;
+
+    #[Locked]
+    public ?int $removing_id = null;
 
     /**
      * Mount the component: a new listing of the type in the query string, or
@@ -190,18 +214,51 @@ new #[Title('Listing')] class extends Component {
         $item = $listings->update(Auth::user(), $this->current(), $input);
 
         unset($this->listing);
+        $this->fillDetails($this->current());
         Flux::toast(variant: 'success', text: __(':item saved.', ['item' => $item->name]));
     }
 
     /**
      * Send the listing for approval, or publish it when the agency asks for
      * none. A manager's own listing is approved as it is sent.
+     *
+     * The details on screen are saved first, so what is sent is what the
+     * writer sees; invalid details close the confirmation and send nothing,
+     * leaving the errors on their fields.
      */
-    public function submit(ListingApprovalAction $workflow): void
+    public function submit(SaveListingAction $listings, ListingApprovalAction $workflow): void
     {
-        $item = $workflow->submit(Auth::user(), $this->current());
+        $this->resetErrorBag();
+
+        try {
+            $listings->update(Auth::user(), $this->current(), $this->only(array_keys($listings->rules($this->itemType))));
+        } catch (ValidationException $invalid) {
+            Flux::modal('send-listing')->close();
+            Flux::toast(variant: 'danger', text: __('Not sent. Fix the details marked in red first.'));
+            $this->js(<<<'JS'
+                const error = [...document.querySelectorAll('#listing-details [data-flux-error]')].find((element) => element.textContent.trim() !== '');
+                const field = error?.closest('[data-flux-field]') ?? error;
+                field?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                field?.querySelector('input, textarea, select')?.focus({ preventScroll: true });
+            JS);
+
+            throw $invalid;
+        }
 
         unset($this->listing);
+        $this->fillDetails($this->current());
+
+        try {
+            $item = $workflow->submit(Auth::user(), $this->current());
+        } catch (ValidationException $refused) {
+            Flux::modal('send-listing')->close();
+            Flux::toast(variant: 'danger', text: __('Not sent. :reason', ['reason' => collect($refused->errors())->flatten()->first()]));
+
+            throw $refused;
+        }
+
+        unset($this->listing, $this->readiness);
+        Flux::modals()->close();
         Flux::toast(variant: 'success', text: match ($item->item_status) {
             ItemStatus::Published => __(':item is on sale.', ['item' => $item->name]),
             ItemStatus::Approved => __(':item is approved. Put it on sale from Listing approvals.', ['item' => $item->name]),
@@ -210,12 +267,27 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
-     * Delete the listing, then go back to the catalog.
+     * Take the listing off sale, back to approved, so a manager can send it
+     * back to be changed. Bookings already made on it stand.
+     */
+    public function unpublish(ListingApprovalAction $workflow): void
+    {
+        $item = $workflow->unpublish(Auth::user(), $this->current());
+
+        unset($this->listing);
+        Flux::modals()->close();
+        Flux::toast(variant: 'success', text: __(':item is off sale. To change it, reject it from Listing approvals, which sends it back.', ['item' => $item->name]));
+    }
+
+    /**
+     * Delete the listing with the reason given, then go back to the catalog.
      */
     public function deleteListing(DeleteListingAction $deleteListing): void
     {
         $item = $this->current();
-        $deleteListing->handle(Auth::user(), $item);
+        $deleteListing->handle(Auth::user(), $item, $this->only('delete_reason'));
+
+        $this->reset('delete_reason');
 
         Flux::toast(variant: 'success', text: __(':item deleted.', ['item' => $item->name]));
         $this->redirectRoute('tenant.catalog', navigate: true);
@@ -264,7 +336,7 @@ new #[Title('Listing')] class extends Component {
     /**
      * Take a stop off the tour's route.
      */
-    public function removeStop(SaveItineraryStopAction $stops, int $id): void
+    private function removeStop(SaveItineraryStopAction $stops, int $id): void
     {
         $stops->remove(Auth::user(), $this->current()->itineraryStops()->findOrFail($id));
 
@@ -320,14 +392,23 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
-     * Turn an option off, so it is not sold, or back on.
+     * Turn an option off, so it is not sold, or back on. The message offers
+     * to undo it, which sets it back the way it was.
      */
-    public function toggleOption(SaveOptionAction $options, int $id): void
+    #[On('listing-option-set')]
+    public function setOptionActive(int $id, bool $active): void
     {
         $option = $this->current()->options()->findOrFail($id);
-        $options->setActive(Auth::user(), $option, ! $option->is_active);
+        app(SaveOptionAction::class)->setActive(Auth::user(), $option, $active);
 
         unset($this->options);
+        Flux::toast(
+            variant: 'success',
+            text: $active
+                ? __(':option is on sale again.', ['option' => $option->name])
+                : __(':option is off. Customers cannot book it until you turn it back on.', ['option' => $option->name]),
+            action: ['label' => __('Undo'), 'event' => 'listing-option-set', 'params' => ['id' => $option->id, 'active' => ! $active]],
+        );
     }
 
     /**
@@ -374,7 +455,7 @@ new #[Title('Listing')] class extends Component {
     /**
      * Stop asking one of the listing's questions.
      */
-    public function removeQuestion(SaveBookingQuestionAction $questions, int $id): void
+    private function removeQuestion(SaveBookingQuestionAction $questions, int $id): void
     {
         $questions->remove(Auth::user(), $this->current()->bookingQuestions()->findOrFail($id));
 
@@ -383,42 +464,72 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
-     * Add the chosen file to the gallery as soon as it is uploaded.
+     * Add the chosen files to the gallery as soon as they are uploaded. A
+     * file that is refused does not hold the others back; the error names
+     * it.
      */
-    public function updatedUpload(): void
+    public function updatedUploads(): void
     {
         $listing = $this->current();
         $this->authorize('update', $listing);
+        $this->resetErrorBag('uploads');
 
-        $this->withPrefixedErrors('upload', fn () => app(StoreItemMediaAction::class)->handle($listing, ['file' => $this->upload]), replace: 'file');
+        $added = 0;
+        $refused = [];
 
-        $this->reset('upload');
+        foreach ($this->uploads as $file) {
+            try {
+                app(StoreItemMediaAction::class)->handle($listing, ['file' => $file]);
+                $added++;
+            } catch (ValidationException $invalid) {
+                $refused[] = __(':file: :reason', ['file' => $file->getClientOriginalName(), 'reason' => collect($invalid->errors())->flatten()->first()]);
+            }
+        }
+
+        $this->reset('uploads');
         unset($this->gallery);
-        Flux::toast(variant: 'success', text: __('Added to the gallery.'));
+
+        if ($refused !== []) {
+            $this->addError('uploads', implode(' ', $refused));
+        }
+
+        if ($added > 0) {
+            Flux::toast(variant: 'success', text: trans_choice('{1} Added to the gallery.|[2,*] :count files added to the gallery.', $added, ['count' => $added]));
+        }
     }
 
     /**
-     * Make an image the listing's featured one.
+     * Make an image the listing's featured one. The message offers to undo
+     * it, which features the image that led before, if there was one.
      */
+    #[On('listing-media-featured')]
     public function feature(int $id): void
     {
         $this->authorize('update', $this->current());
         $media = $this->current()->media()->findOrFail($id);
 
         if ($media->media_type !== MediaType::Image) {
-            throw ValidationException::withMessages(['upload' => __('Only an image can be featured.')]);
+            throw ValidationException::withMessages(['uploads' => __('Only an image can be featured.')]);
         }
 
+        $previous = $this->current()->featuredMedia()->value('id');
         $media->markAsFeatured();
         $this->recordAuditEvent(AuditAction::ItemUpdated, $this->current(), __(':file featured on :item.', ['file' => $media->file_name, 'item' => $this->current()->name]));
 
         unset($this->gallery);
+        Flux::toast(
+            variant: 'success',
+            text: __(':file now leads the listing in the app.', ['file' => $media->file_name]),
+            action: $previous !== null && $previous !== $media->id
+                ? ['label' => __('Undo'), 'event' => 'listing-media-featured', 'params' => ['id' => $previous]]
+                : null,
+        );
     }
 
     /**
      * Take a file out of the gallery.
      */
-    public function removeMedia(int $id): void
+    private function removeMedia(int $id): void
     {
         $this->authorize('update', $this->current());
         $media = $this->current()->media()->findOrFail($id);
@@ -427,6 +538,42 @@ new #[Title('Listing')] class extends Component {
         $this->recordAuditEvent(AuditAction::MediaDeleted, $media, __(':file removed from :item.', ['file' => $media->file_name, 'item' => $this->current()->name]));
 
         unset($this->gallery);
+        Flux::toast(variant: 'success', text: __(':file removed from the gallery.', ['file' => $media->file_name]));
+    }
+
+    /**
+     * Open the confirmation for removing a stop, a question or a gallery
+     * file.
+     */
+    public function confirmRemoval(string $kind, int $id): void
+    {
+        $this->authorize('update', $this->current());
+        $this->removalTarget($kind, $id);
+
+        $this->removing = $kind;
+        $this->removing_id = $id;
+        unset($this->removal);
+
+        Flux::modal('confirm-removal')->show();
+    }
+
+    /**
+     * Remove what the confirmation is open for.
+     */
+    public function remove(SaveItineraryStopAction $stops, SaveBookingQuestionAction $questions): void
+    {
+        $id = (int) $this->removing_id;
+
+        match ($this->removing) {
+            'stop' => $this->removeStop($stops, $id),
+            'question' => $this->removeQuestion($questions, $id),
+            'media' => $this->removeMedia($id),
+            default => abort(404),
+        };
+
+        $this->reset('removing', 'removing_id');
+        unset($this->removal);
+        Flux::modals()->close();
     }
 
     /**
@@ -471,6 +618,122 @@ new #[Title('Listing')] class extends Component {
         return $this->listing === null
             ? (bool) $user?->can('create', Item::class)
             : (bool) $user?->can('update', $this->current());
+    }
+
+    /**
+     * Get the names of the details form's fields for this type of listing.
+     *
+     * @return list<string>
+     */
+    #[Computed]
+    public function detailFields(): array
+    {
+        return array_keys(app(SaveListingAction::class)->rules($this->itemType));
+    }
+
+    /**
+     * Determine whether the details form holds edits that are not saved: it
+     * differs from the saved listing, or a new listing has been started.
+     * Changes the browser has not sent yet are caught on the page itself.
+     */
+    #[Computed]
+    public function hasUnsavedDetails(): bool
+    {
+        if (! $this->canEdit) {
+            return false;
+        }
+
+        if ($this->listing === null) {
+            return trim($this->name) !== '' || trim($this->description) !== '';
+        }
+
+        return $this->only($this->detailFields) != $this->detailsOf($this->listing);
+    }
+
+    /**
+     * Determine whether sending puts the listing on sale at once, because the
+     * agency asks for no approval.
+     */
+    #[Computed]
+    public function publishesAtOnce(): bool
+    {
+        return ! Settings::current()->requires_listing_approval;
+    }
+
+    /**
+     * Get what sending the listing needs, and whether it has each.
+     *
+     * @return list<array{key: string, label: string, met: bool}>
+     */
+    #[Computed]
+    public function readiness(): array
+    {
+        return $this->listing === null ? [] : app(ListingReadiness::class)->checksFor($this->listing);
+    }
+
+    /**
+     * Determine whether the listing has everything sending needs.
+     */
+    #[Computed]
+    public function isReadyToSend(): bool
+    {
+        return collect($this->readiness)->every(fn (array $check): bool => $check['met']);
+    }
+
+    /**
+     * Get the manager who sent a rejected listing back, if they still exist.
+     */
+    #[Computed]
+    public function rejectedBy(): ?User
+    {
+        return $this->listing?->item_status === ItemStatus::Rejected && $this->listing->approved_by !== null
+            ? User::query()->find($this->listing->approved_by)
+            : null;
+    }
+
+    /**
+     * Determine whether the signed-in user's own sending approves the
+     * listing, as a manager's or the Admin's does.
+     */
+    #[Computed]
+    public function approvesAsSent(): bool
+    {
+        return $this->listing !== null && (bool) Auth::user()?->can('decide', $this->listing);
+    }
+
+    /**
+     * Get what the removal confirmation says, or null while it is closed.
+     *
+     * @return array{heading: string, text: string, button: string}|null
+     */
+    #[Computed]
+    public function removal(): ?array
+    {
+        if ($this->removing === null || $this->removing_id === null) {
+            return null;
+        }
+
+        $target = $this->removalTarget($this->removing, $this->removing_id);
+
+        return match (true) {
+            $target instanceof ItineraryStop => [
+                'heading' => __('Remove :location from the tour?', ['location' => $target->location]),
+                'text' => __('It leaves the route and the map. Bookings already made stand.'),
+                'button' => __('Remove stop'),
+            ],
+            $target instanceof BookingQuestion => [
+                'heading' => __('Stop asking “:question”?', ['question' => $target->label]),
+                'text' => __('Guests who book from now on are not asked it. Answers already given stay on their bookings.'),
+                'button' => __('Stop asking'),
+            ],
+            default => [
+                'heading' => __('Remove :file from the gallery?', ['file' => $target->file_name]),
+                'text' => $target->featured_for_item_id !== null
+                    ? __('It is no longer shown in the app, and the listing has no featured image until you feature another. A listing needs one to be sent.')
+                    : __('It is no longer shown in the app.'),
+                'button' => __('Remove file'),
+            ],
+        };
     }
 
     /**
@@ -522,33 +785,46 @@ new #[Title('Listing')] class extends Component {
      */
     private function fillDetails(Item $item): void
     {
-        $this->name = $item->name;
-        $this->description = $item->description ?? '';
+        $this->fill($this->detailsOf($item));
+    }
+
+    /**
+     * Get the listing's details as the form holds them: every value a string,
+     * lists one per line.
+     *
+     * @return array<string, string>
+     */
+    private function detailsOf(Item $item): array
+    {
         $profile = $item->profile();
 
-        match ($item->item_type) {
-            ItemType::Tour => $this->fill([
-                'max_adults' => (string) $profile?->max_adults,
-                'max_kids' => (string) $profile?->max_kids,
-                'baggage_allowance_kg' => (string) $profile?->baggage_allowance_kg,
-                'meeting_point' => (string) $profile?->meeting_point,
-                'inclusions' => implode("\n", $profile->inclusions ?? []),
-                'departs_on' => (string) $profile?->departs_on?->toDateString(),
-                'returns_on' => (string) $profile?->returns_on?->toDateString(),
-            ]),
-            ItemType::Visa => $this->fill([
-                'processing_days_min' => (string) $profile?->processing_days_min,
-                'processing_days_max' => (string) $profile?->processing_days_max,
-                'validity_days' => (string) $profile?->validity_days,
-                'requirements' => implode("\n", $profile->requirements ?? []),
-            ]),
-            ItemType::Hotel => $this->fill([
-                'max_adults' => (string) $profile?->max_adults,
-                'amenities' => implode("\n", $profile->amenities ?? []),
-                'check_in_time' => substr((string) $profile?->check_in_time, 0, 5),
-                'check_out_time' => substr((string) $profile?->check_out_time, 0, 5),
-            ]),
-        };
+        return [
+            'name' => $item->name,
+            'description' => $item->description ?? '',
+            ...match ($item->item_type) {
+                ItemType::Tour => [
+                    'max_adults' => (string) $profile?->max_adults,
+                    'max_kids' => (string) $profile?->max_kids,
+                    'baggage_allowance_kg' => (string) $profile?->baggage_allowance_kg,
+                    'meeting_point' => (string) $profile?->meeting_point,
+                    'inclusions' => implode("\n", $profile->inclusions ?? []),
+                    'departs_on' => (string) $profile?->departs_on?->toDateString(),
+                    'returns_on' => (string) $profile?->returns_on?->toDateString(),
+                ],
+                ItemType::Visa => [
+                    'processing_days_min' => (string) $profile?->processing_days_min,
+                    'processing_days_max' => (string) $profile?->processing_days_max,
+                    'validity_days' => (string) $profile?->validity_days,
+                    'requirements' => implode("\n", $profile->requirements ?? []),
+                ],
+                ItemType::Hotel => [
+                    'max_adults' => (string) $profile?->max_adults,
+                    'amenities' => implode("\n", $profile->amenities ?? []),
+                    'check_in_time' => substr((string) $profile?->check_in_time, 0, 5),
+                    'check_out_time' => substr((string) $profile?->check_out_time, 0, 5),
+                ],
+            },
+        ];
     }
 
     /**
@@ -565,27 +841,44 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
-     * Run the call, and put any validation errors under this form's prefixed
-     * field names, or under one name in place of another.
+     * Find the listing's own stop, question or gallery file a removal is
+     * for; anything else is not found.
      */
-    private function withPrefixedErrors(string $prefix, Closure $call, ?string $replace = null): void
+    private function removalTarget(string $kind, int $id): ItineraryStop|BookingQuestion|Media
+    {
+        return match ($kind) {
+            'stop' => $this->current()->itineraryStops()->findOrFail($id),
+            'question' => $this->current()->bookingQuestions()->findOrFail($id),
+            'media' => $this->current()->media()->findOrFail($id),
+            default => abort(404),
+        };
+    }
+
+    /**
+     * Run the call, and put any validation errors under this form's prefixed
+     * field names.
+     */
+    private function withPrefixedErrors(string $prefix, Closure $call): void
     {
         try {
             $call();
         } catch (ValidationException $invalid) {
             throw ValidationException::withMessages(collect($invalid->errors())
-                ->mapWithKeys(fn (array $messages, string $key): array => [$replace === $key ? $prefix : $prefix.$key => $messages])
+                ->mapWithKeys(fn (array $messages, string $key): array => [$prefix.$key => $messages])
                 ->all());
         }
     }
 }; ?>
 
 <div class="flex flex-col gap-8">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-            <flux:link :href="route('tenant.catalog')" wire:navigate class="text-sm">{{ __('Catalog') }}</flux:link>
+    <div>
+        <flux:link :href="route('tenant.catalog')" variant="subtle" class="inline-flex items-center gap-1 text-sm" wire:navigate>
+            <flux:icon.chevron-left variant="micro" />
+            {{ __('Catalog') }}
+        </flux:link>
 
-            <div class="mt-1 flex flex-wrap items-center gap-3">
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-wrap items-center gap-3">
                 <flux:heading size="xl" level="1">{{ $this->listing?->name ?? __('New :type', ['type' => mb_strtolower($this->itemType->label())]) }}</flux:heading>
 
                 @if ($this->listing)
@@ -593,27 +886,57 @@ new #[Title('Listing')] class extends Component {
                 @endif
             </div>
 
-            <flux:text class="mt-1">{{ $this->itemType->label() }}</flux:text>
+            @if ($this->listing)
+                <div class="flex flex-wrap gap-2">
+                    @if ($this->itemType->allowsItinerary())
+                        @feature(PlanFeature::ItineraryMap)
+                            <flux:button icon="map" :href="route('tenant.catalog.map', $this->listing->id)" wire:navigate>{{ __('Map') }}</flux:button>
+                        @endfeature
+                    @endif
+
+                    @can('delete', $this->listing)
+                        <flux:modal.trigger name="delete-listing">
+                            <flux:button variant="ghost" icon="trash" class="text-red-600! dark:text-red-400!">{{ __('Delete listing') }}</flux:button>
+                        </flux:modal.trigger>
+                    @endcan
+                </div>
+            @endif
         </div>
 
         @if ($this->listing)
-            <div class="flex flex-wrap gap-2">
-                @if ($this->itemType->allowsItinerary())
-                    @feature(PlanFeature::ItineraryMap)
-                        <flux:button icon="map" :href="route('tenant.catalog.map', $this->listing->id)" wire:navigate>{{ __('Map') }}</flux:button>
-                    @endfeature
-                @endif
+            <flux:text class="mt-1">{{ $this->itemType->label() }}</flux:text>
+        @else
+            <flux:text class="mt-1">{{ $this->itemType->allowsItinerary()
+                ? __('Start with its details. Once it is saved, you add its stops, the options customers book, booking questions and the gallery.')
+                : __('Start with its details. Once it is saved, you add the options customers book, booking questions and the gallery.') }}</flux:text>
+        @endif
 
-                @can('delete', $this->listing)
-                    <flux:button variant="ghost" icon="trash" wire:click="deleteListing" wire:confirm="{{ __('Delete this listing? It leaves the catalog and can no longer be booked; bookings already made on it stand.') }}">{{ __('Delete') }}</flux:button>
-                @endcan
+        @if ($this->listing)
+            @can('delete', $this->listing)
+                <flux:modal name="delete-listing" class="md:w-[28rem]">
+                    <form wire:submit="deleteListing" x-on:submit="$dispatch('listing-leaving')" class="space-y-6">
+                        <div>
+                            <flux:heading size="lg">{{ __('Delete :item?', ['item' => $this->listing->name]) }}</flux:heading>
+                            <flux:text class="mt-2">
+                                @if ($this->listing->item_status === ItemStatus::Published)
+                                    {{ __('It is on sale in the app now.') }}
+                                @endif
+                                {{ __('It leaves the catalog and can no longer be booked. Bookings already made on it stand. Nothing is destroyed: the listing is kept, marked deleted, with your reason in the audit log.') }}
+                            </flux:text>
+                        </div>
 
-                @if ($this->listing->item_status->isEditable())
-                    @can('submit', $this->listing)
-                        <flux:button variant="primary" icon="paper-airplane" wire:click="submit" wire:confirm="{{ __('Send this listing for approval? It cannot be changed while it waits.') }}">{{ __('Send for approval') }}</flux:button>
-                    @endcan
-                @endif
-            </div>
+                        <flux:textarea wire:model="delete_reason" :label="__('Reason')" rows="3" required />
+
+                        <div class="flex justify-end gap-2">
+                            <flux:modal.close>
+                                <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                            </flux:modal.close>
+
+                            <flux:button type="submit" variant="danger">{{ __('Delete listing') }}</flux:button>
+                        </div>
+                    </form>
+                </flux:modal>
+            @endcan
         @endif
     </div>
 
@@ -625,286 +948,496 @@ new #[Title('Listing')] class extends Component {
         @endfeature
     @endif
 
-    @if ($this->listing?->item_status === ItemStatus::Rejected && $this->listing->rejection_reason)
-        <flux:callout variant="warning" icon="exclamation-triangle" :heading="__('A manager sent this listing back')">
-            <flux:callout.text>{{ $this->listing->rejection_reason }}</flux:callout.text>
-        </flux:callout>
-    @elseif ($this->listing && ! $this->listing->item_status->isEditable())
-        <flux:callout icon="lock-closed" :heading="__('This listing is :status, so it cannot be changed.', ['status' => mb_strtolower($this->listing->item_status->label())])">
-            <flux:callout.text>{{ __('Only a draft or a listing a manager sent back can be changed.') }}</flux:callout.text>
-        </flux:callout>
-    @endif
+    <div class="grid gap-8 lg:grid-cols-3">
+        @if ($this->listing)
+            <aside class="flex flex-col gap-4 lg:col-start-3 lg:row-start-1">
+                @if ($this->listing->item_status === ItemStatus::Rejected && $this->listing->rejection_reason)
+                    <x-tenant.listing-sent-back :listing="$this->listing" :rejected-by="$this->rejectedBy" />
+                @elseif (! $this->listing->item_status->isEditable())
+                    @php
+                        $decides = (bool) auth()->user()?->can('decide', $this->listing);
+                        $sentOn = $this->listing->submitted_at ? __('Sent on :date.', ['date' => $this->listing->submitted_at->toFormattedDateString()]).' ' : '';
+                        [$lockHeading, $lockText] = match ($this->listing->item_status) {
+                            ItemStatus::Pending => $decides
+                                ? [__('Waiting for your decision'), $sentOn.__('Approve it, or reject it to send it back for changes, from Listing approvals.')]
+                                : [__('Waiting for a manager\'s decision'), $sentOn.__('It cannot be changed while it waits. To change it, ask a manager to reject it from Listing approvals, which sends it back to you.')],
+                            ItemStatus::Approved => [__('Approved, not on sale yet'), $decides
+                                ? __('Publish it, or reject it to send it back for changes, from Listing approvals.')
+                                : __('To change it, ask a manager to reject it from Listing approvals, which sends it back to you.')],
+                            default => [__('On sale in the app'), $decides
+                                ? __('To change it, take it off sale here, then reject it from Listing approvals, which sends it back for changes. Bookings already made stand.')
+                                : __('To change it, ask a manager to take it off sale and send it back to you.')],
+                        };
+                    @endphp
 
-    <flux:error name="listing" />
+                    <flux:callout icon="lock-closed" :heading="$lockHeading">
+                        <flux:callout.text>{{ $lockText }}</flux:callout.text>
 
-    <form wire:submit="save" class="flex flex-col gap-6">
-        <fieldset class="contents" @disabled(! $this->canEdit)>
-            <flux:card class="flex flex-col gap-4">
-                <div>
-                    <flux:heading size="lg" level="2">{{ __('Details') }}</flux:heading>
-                    <flux:text class="mt-1">{{ __('What customers read about the listing in the app.') }}</flux:text>
-                </div>
-
-                <flux:input wire:model="name" :label="__('Name')" required />
-                <flux:textarea wire:model="description" :label="__('Description')" rows="4" />
-
-                @if ($this->itemType === ItemType::Tour)
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <flux:input wire:model="departs_on" type="date" :label="__('Departs')" required />
-                        <flux:input wire:model="returns_on" type="date" :label="__('Returns')" required />
-                    </div>
-
-                    <div class="grid gap-4 sm:grid-cols-3">
-                        <flux:input wire:model="max_adults" type="number" min="1" :label="__('Adults, at most')" required />
-                        <flux:input wire:model="max_kids" type="number" min="0" :label="__('Children, at most')" required />
-                        <flux:input wire:model="baggage_allowance_kg" type="number" min="0" :label="__('Baggage (kg)')" />
-                    </div>
-
-                    <flux:input wire:model="meeting_point" :label="__('Meeting point')" required />
-                    <flux:textarea wire:model="inclusions" :label="__('Inclusions')" :description="__('One per line.')" rows="4" />
-                @elseif ($this->itemType === ItemType::Visa)
-                    <div class="grid gap-4 sm:grid-cols-3">
-                        <flux:input wire:model="processing_days_min" type="number" min="1" :label="__('Processing, shortest (days)')" required />
-                        <flux:input wire:model="processing_days_max" type="number" min="1" :label="__('Processing, longest (days)')" required />
-                        <flux:input wire:model="validity_days" type="number" min="1" :label="__('Valid for (days)')" required />
-                    </div>
-
-                    <flux:textarea wire:model="requirements" :label="__('Requirements')" :description="__('One per line.')" rows="4" />
-                @else
-                    <div class="grid gap-4 sm:grid-cols-3">
-                        <flux:input wire:model="max_adults" type="number" min="1" :label="__('Adults per room, at most')" required />
-                        <flux:input wire:model="check_in_time" type="time" :label="__('Check-in')" required />
-                        <flux:input wire:model="check_out_time" type="time" :label="__('Check-out')" required />
-                    </div>
-
-                    <flux:textarea wire:model="amenities" :label="__('Amenities')" :description="__('One per line.')" rows="4" />
+                        @if ($decides)
+                            <x-slot name="actions">
+                                @if ($this->listing->item_status === ItemStatus::Published)
+                                    @can('publish', $this->listing)
+                                        <flux:modal.trigger name="unpublish-listing">
+                                            <flux:button size="sm">{{ __('Take off sale') }}</flux:button>
+                                        </flux:modal.trigger>
+                                    @endcan
+                                @endif
+                                <flux:button size="sm" variant="ghost" :href="route('tenant.listing-approvals')" wire:navigate>{{ __('Listing approvals') }}</flux:button>
+                            </x-slot>
+                        @endif
+                    </flux:callout>
                 @endif
-            </flux:card>
-        </fieldset>
 
-        @if ($this->canEdit)
-            <div class="flex justify-end">
-                <flux:button type="submit" variant="primary">{{ $this->listing ? __('Save details') : __('Save draft') }}</flux:button>
-            </div>
+                @if ($this->listing->item_status->isEditable())
+                    @can('submit', $this->listing)
+                        <flux:card class="flex flex-col gap-4">
+                            <div>
+                                <flux:heading size="lg" level="2">{{ __('Ready to send?') }}</flux:heading>
+                                <flux:text class="mt-1">{{ $this->publishesAtOnce ? __('Once these are done, publish it: your agency asks for no approval, so it goes on sale at once.') : __('Once these are done, send it to a manager for approval.') }}</flux:text>
+                            </div>
+
+                            <ul class="flex flex-col gap-2">
+                                @foreach ($this->readiness as $check)
+                                    <li class="flex items-center gap-2" wire:key="readiness-{{ $check['key'] }}">
+                                        <flux:icon :icon="$check['met'] ? 'check-circle' : 'minus-circle'" variant="mini" @class(['shrink-0', 'text-zinc-800 dark:text-white' => $check['met'], 'text-zinc-400 dark:text-zinc-500' => ! $check['met']]) />
+                                        @if ($check['met'])
+                                            <flux:text class="text-zinc-800 dark:text-white">
+                                                {{ $check['label'] }}
+                                                <span class="sr-only">{{ __('(done)') }}</span>
+                                            </flux:text>
+                                        @else
+                                            <flux:link href="#listing-{{ $check['key'] }}" class="text-sm">
+                                                {{ $check['label'] }}
+                                                <span class="sr-only">{{ __('(still needed)') }}</span>
+                                            </flux:link>
+                                        @endif
+                                    </li>
+                                @endforeach
+                            </ul>
+
+                            <flux:error name="readiness" />
+                            <flux:error name="status" />
+
+                            <div class="flex flex-col gap-2">
+                                <flux:modal.trigger name="send-listing">
+                                    <flux:button variant="primary" icon="paper-airplane" class="w-full" :disabled="! $this->isReadyToSend" aria-describedby="listing-send-help">{{ $this->publishesAtOnce ? __('Publish now') : __('Send for approval') }}</flux:button>
+                                </flux:modal.trigger>
+
+                                <flux:text size="sm" id="listing-send-help">{{ $this->isReadyToSend ? __('Your edits on this page are saved first.') : __('Finish the items above to send it.') }}</flux:text>
+                            </div>
+                        </flux:card>
+                    @endcan
+                @endif
+            </aside>
         @endif
-    </form>
 
-    @if ($this->listing)
-        @if ($this->itemType->allowsItinerary())
-            <section class="flex flex-col gap-4">
-                <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-col gap-8 lg:col-span-2 lg:col-start-1 lg:row-start-1">
+            @if ($this->listing && ! $this->canEdit)
+                <x-tenant.listing-summary :listing="$this->listing" />
+            @else
+                <form
+                    wire:submit="save"
+                    id="listing-details"
+                    class="flex scroll-mt-6 flex-col gap-6"
+                    data-unsaved="{{ $this->hasUnsavedDetails ? 'true' : 'false' }}"
+                    x-data="{
+                        leaving: false,
+                        unsaved() {
+                            return ! this.leaving && (this.$wire.$dirty(@js($this->detailFields)) || this.$root.dataset.unsaved === 'true')
+                        },
+                    }"
+                    x-on:listing-leaving.window="leaving = true"
+                    x-on:beforeunload.window="if (unsaved()) { $event.preventDefault(); $event.returnValue = '' }"
+                    x-on:livewire:navigate.document="if (unsaved() && ! confirm(@js(__('You have changes to the details that are not saved. Leave without saving them?')))) { $event.preventDefault() }"
+                >
+                    <flux:card class="flex flex-col gap-4">
+                        <div>
+                            <flux:heading size="lg" level="2">{{ __('Details') }}</flux:heading>
+                            <flux:text class="mt-1">{{ __('What customers read about the listing in the app.') }}</flux:text>
+                        </div>
+
+                        <flux:input wire:model="name" :label="__('Name')" required />
+                        <flux:textarea wire:model="description" :label="__('Description')" rows="4" />
+
+                        @if ($this->itemType === ItemType::Tour)
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <flux:input wire:model="departs_on" type="date" :label="__('Departs')" required />
+                                <flux:input wire:model="returns_on" type="date" :label="__('Returns')" required />
+                            </div>
+
+                            <div class="grid gap-4 sm:grid-cols-3">
+                                <flux:input wire:model="max_adults" type="number" min="1" :label="__('Adults, at most')" required />
+                                <flux:input wire:model="max_kids" type="number" min="0" :label="__('Children, at most')" required />
+                                <flux:input wire:model="baggage_allowance_kg" type="number" min="0" :label="__('Baggage (kg)')" />
+                            </div>
+
+                            <flux:input wire:model="meeting_point" :label="__('Meeting point')" required />
+                            <flux:textarea wire:model="inclusions" :label="__('Inclusions')" :description="__('One per line.')" rows="4" />
+                        @elseif ($this->itemType === ItemType::Visa)
+                            <div class="grid gap-4 sm:grid-cols-3">
+                                <flux:input wire:model="processing_days_min" type="number" min="1" :label="__('Processing, shortest (days)')" required />
+                                <flux:input wire:model="processing_days_max" type="number" min="1" :label="__('Processing, longest (days)')" required />
+                                <flux:input wire:model="validity_days" type="number" min="1" :label="__('Valid for (days)')" required />
+                            </div>
+
+                            <flux:textarea wire:model="requirements" :label="__('Requirements')" :description="__('One per line.')" rows="4" />
+                        @else
+                            <div class="grid gap-4 sm:grid-cols-3">
+                                <flux:input wire:model="max_adults" type="number" min="1" :label="__('Adults per room, at most')" required />
+                                <flux:input wire:model="check_in_time" type="time" :label="__('Check-in')" required />
+                                <flux:input wire:model="check_out_time" type="time" :label="__('Check-out')" required />
+                            </div>
+
+                            <flux:textarea wire:model="amenities" :label="__('Amenities')" :description="__('One per line.')" rows="4" />
+                        @endif
+
+                        <div class="flex flex-wrap items-center justify-end gap-3 border-t border-zinc-200 pt-4 dark:border-white/10">
+                            <flux:error name="listing" class="me-auto" />
+
+                            @if ($this->hasUnsavedDetails)
+                                <flux:text size="sm">{{ __('Unsaved changes') }}</flux:text>
+                            @else
+                                <flux:text size="sm" wire:show="$dirty({{ \Illuminate\Support\Js::from($this->detailFields) }})" wire:cloak>{{ __('Unsaved changes') }}</flux:text>
+                            @endif
+
+                            <flux:button type="submit" variant="primary">{{ $this->listing ? __('Save details') : __('Save draft') }}</flux:button>
+                        </div>
+                    </flux:card>
+                </form>
+            @endif
+
+            @if ($this->listing)
+                @if ($this->itemType->allowsItinerary())
+                    <section id="listing-itinerary" class="flex scroll-mt-6 flex-col gap-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <flux:heading size="lg" level="2">{{ __('Itinerary') }}</flux:heading>
+                                <flux:text class="mt-1">{{ __('The tour\'s stops, in the order it visits them.') }}</flux:text>
+                            </div>
+
+                            @if ($this->canEdit)
+                                <flux:button size="sm" icon="plus" wire:click="openStop">{{ __('Add stop') }}</flux:button>
+                            @endif
+                        </div>
+
+                        <flux:table>
+                            <flux:table.columns>
+                                <flux:table.column>{{ __('Stop') }}</flux:table.column>
+                                <flux:table.column class="max-sm:hidden">{{ __('Dates') }}</flux:table.column>
+                                <flux:table.column class="max-md:hidden">{{ __('On the map') }}</flux:table.column>
+                                <flux:table.column></flux:table.column>
+                            </flux:table.columns>
+
+                            <flux:table.rows>
+                                @forelse ($this->stops as $stop)
+                                    @php
+                                        $stopDates = match (true) {
+                                            $stop->starts_on === null => '—',
+                                            $stop->ends_on !== null && ! $stop->ends_on->equalTo($stop->starts_on) => $stop->starts_on->toFormattedDateString().' – '.$stop->ends_on->toFormattedDateString(),
+                                            default => $stop->starts_on->toFormattedDateString(),
+                                        };
+                                    @endphp
+                                    <flux:table.row :key="$stop->id">
+                                        <flux:table.cell class="whitespace-normal">
+                                            <span class="font-medium">{{ $loop->iteration }}. {{ $stop->location }}</span>
+                                            @if ($stop->country_code)
+                                                <flux:text size="sm">{{ $stop->country_code }}</flux:text>
+                                            @endif
+                                            <flux:text size="sm" class="sm:hidden">{{ $stopDates }}</flux:text>
+                                        </flux:table.cell>
+                                        <flux:table.cell class="max-sm:hidden">{{ $stopDates }}</flux:table.cell>
+                                        <flux:table.cell class="max-md:hidden">{{ $stop->latitude !== null ? __('Yes') : __('Not yet') }}</flux:table.cell>
+                                        <flux:table.cell align="end">
+                                            @if ($this->canEdit)
+                                                <div class="flex justify-end gap-1">
+                                                    <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="openStop({{ $stop->id }})">{{ __('Edit') }}</flux:button>
+                                                    <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="confirmRemoval('stop', {{ $stop->id }})">{{ __('Remove') }}</flux:button>
+                                                </div>
+                                            @endif
+                                        </flux:table.cell>
+                                    </flux:table.row>
+                                @empty
+                                    <flux:table.row>
+                                        <flux:table.cell colspan="4" class="py-8 text-center whitespace-normal">{{ __('No stops yet.') }}</flux:table.cell>
+                                    </flux:table.row>
+                                @endforelse
+                            </flux:table.rows>
+                        </flux:table>
+                    </section>
+                @endif
+
+                <section id="listing-options" class="flex scroll-mt-6 flex-col gap-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <flux:heading size="lg" level="2">{{ __('Options') }}</flux:heading>
+                            <flux:text class="mt-1">{{ __('What customers book, each with its own price and stock.') }}</flux:text>
+                        </div>
+
+                        @if ($this->canEdit)
+                            <flux:button size="sm" icon="plus" wire:click="openOption">{{ __('Add option') }}</flux:button>
+                        @endif
+                    </div>
+
+                    <flux:table>
+                        <flux:table.columns>
+                            <flux:table.column>{{ __('Option') }}</flux:table.column>
+                            <flux:table.column class="max-sm:hidden">{{ __('Sold') }}</flux:table.column>
+                            <flux:table.column align="end">{{ __('Price') }}</flux:table.column>
+                            <flux:table.column></flux:table.column>
+                        </flux:table.columns>
+
+                        <flux:table.rows>
+                            @forelse ($this->options as $option)
+                                <flux:table.row :key="$option->id">
+                                    <flux:table.cell class="whitespace-normal">
+                                        <span class="font-medium">{{ $option->name }}</span>
+                                        @unless ($option->is_active)
+                                            <flux:badge color="zinc" size="sm" inset="top bottom">{{ __('Off') }}</flux:badge>
+                                        @endunless
+                                        @if ($option->description)
+                                            <flux:text size="sm">{{ $option->description }}</flux:text>
+                                        @endif
+                                        @php
+                                            $nights = $option->availability_mode === AvailabilityMode::Nightly
+                                                ? ($option->max_nights ? __(':min to :max nights', ['min' => $option->min_nights, 'max' => $option->max_nights]) : __(':min nights or more', ['min' => $option->min_nights]))
+                                                : null;
+                                        @endphp
+                                        <flux:text size="sm" class="sm:hidden">{{ $option->availability_mode->label() }}@if ($nights) · {{ $nights }}@endif</flux:text>
+                                    </flux:table.cell>
+                                    <flux:table.cell class="max-sm:hidden">
+                                        {{ $option->availability_mode->label() }}
+                                        @if ($nights)
+                                            <flux:text size="sm">{{ $nights }}</flux:text>
+                                        @endif
+                                    </flux:table.cell>
+                                    <flux:table.cell align="end">{{ $option->price->format() }}</flux:table.cell>
+                                    <flux:table.cell align="end">
+                                        <div class="flex justify-end gap-1">
+                                            @if ($option->availability_mode->consumesInventory())
+                                                <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" :href="route('tenant.catalog.inventory', [$this->listing->id, $option->id])" wire:navigate>{{ __('Stock') }}</flux:button>
+                                            @endif
+                                            @if ($this->canEdit)
+                                                <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="openOption({{ $option->id }})">{{ __('Edit') }}</flux:button>
+                                                <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="setOptionActive({{ $option->id }}, {{ $option->is_active ? 'false' : 'true' }})">{{ $option->is_active ? __('Turn off') : __('Turn on') }}</flux:button>
+                                            @endif
+                                        </div>
+                                    </flux:table.cell>
+                                </flux:table.row>
+                            @empty
+                                <flux:table.row>
+                                    <flux:table.cell colspan="4" class="py-8 text-center whitespace-normal">{{ __('No options yet. A listing needs at least one to be booked.') }}</flux:table.cell>
+                                </flux:table.row>
+                            @endforelse
+                        </flux:table.rows>
+                    </flux:table>
+                </section>
+
+                <section class="flex flex-col gap-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <flux:heading size="lg" level="2">{{ __('Booking questions') }}</flux:heading>
+                            <flux:text class="mt-1">{{ __('What the guest is asked when they book, such as a passport number or a T-shirt size.') }}</flux:text>
+                        </div>
+
+                        @if ($this->canEdit)
+                            <flux:button size="sm" icon="plus" wire:click="openQuestion">{{ __('Add question') }}</flux:button>
+                        @endif
+                    </div>
+
+                    <flux:table>
+                        <flux:table.columns>
+                            <flux:table.column>{{ __('Question') }}</flux:table.column>
+                            <flux:table.column class="max-sm:hidden">{{ __('Answer') }}</flux:table.column>
+                            <flux:table.column></flux:table.column>
+                        </flux:table.columns>
+
+                        <flux:table.rows>
+                            @forelse ($this->questions as $question)
+                                <flux:table.row :key="$question->id">
+                                    <flux:table.cell class="whitespace-normal">
+                                        <span class="font-medium">{{ $loop->iteration }}. {{ $question->label }}</span>
+                                        @if ($question->is_required)
+                                            <flux:badge color="zinc" size="sm" inset="top bottom">{{ __('Required') }}</flux:badge>
+                                        @endif
+                                        <flux:text size="sm" class="sm:hidden">{{ $question->question_type->label() }}@if ($question->question_type === BookingQuestionType::Choice): {{ implode(' · ', $question->choices ?? []) }}@endif</flux:text>
+                                    </flux:table.cell>
+                                    <flux:table.cell class="max-sm:hidden whitespace-normal">
+                                        {{ $question->question_type->label() }}
+                                        @if ($question->question_type === BookingQuestionType::Choice)
+                                            <flux:text size="sm">{{ implode(' · ', $question->choices ?? []) }}</flux:text>
+                                        @endif
+                                    </flux:table.cell>
+                                    <flux:table.cell align="end">
+                                        @if ($this->canEdit)
+                                            <div class="flex justify-end gap-1">
+                                                <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="openQuestion({{ $question->id }})">{{ __('Edit') }}</flux:button>
+                                                <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="confirmRemoval('question', {{ $question->id }})">{{ __('Remove') }}</flux:button>
+                                            </div>
+                                        @endif
+                                    </flux:table.cell>
+                                </flux:table.row>
+                            @empty
+                                <flux:table.row>
+                                    <flux:table.cell colspan="3" class="py-8 text-center whitespace-normal">{{ __('No questions. The guest is asked only for the dates and who is travelling.') }}</flux:table.cell>
+                                </flux:table.row>
+                            @endforelse
+                        </flux:table.rows>
+                    </flux:table>
+                </section>
+
+                <section id="listing-gallery" class="flex scroll-mt-6 flex-col gap-4">
                     <div>
-                        <flux:heading size="lg" level="2">{{ __('Itinerary') }}</flux:heading>
-                        <flux:text class="mt-1">{{ __('The tour\'s stops, in the order it visits them.') }}</flux:text>
+                        <flux:heading size="lg" level="2">{{ __('Gallery') }}</flux:heading>
+                        <flux:text class="mt-1">{{ __('Images, a video or a PDF brochure. The featured image leads the listing in the app.') }}</flux:text>
                     </div>
 
                     @if ($this->canEdit)
-                        <flux:button size="sm" icon="plus" wire:click="openStop">{{ __('Add stop') }}</flux:button>
+                        <flux:field
+                            x-data="{ uploading: false, progress: 0 }"
+                            x-on:livewire-upload-start="uploading = true; progress = 0"
+                            x-on:livewire-upload-finish="uploading = false"
+                            x-on:livewire-upload-cancel="uploading = false"
+                            x-on:livewire-upload-error="uploading = false"
+                            x-on:livewire-upload-progress="progress = $event.detail.progress"
+                        >
+                            <flux:input type="file" wire:model="uploads" multiple accept="image/png,image/jpeg,image/webp,video/mp4,application/pdf" :aria-label="__('Add to the gallery')" x-bind:disabled="uploading" />
+                            <flux:description>{{ __('Choose one file or several. PNG, JPEG or WebP up to 5 MB, MP4 up to 50 MB, PDF up to 10 MB.') }}</flux:description>
+
+                            <div x-show="uploading" style="display: none" class="flex items-center gap-3">
+                                <flux:progress x-bind:value="progress" class="flex-1" :aria-label="__('Uploading')" />
+                                <flux:text size="sm" class="tabular-nums" aria-hidden="true" x-text="`${progress}%`"></flux:text>
+                            </div>
+
+                            <div x-show="! uploading">
+                                <div wire:loading.flex wire:target="uploads" class="items-center gap-2" role="status">
+                                    <flux:icon.loading variant="mini" class="text-zinc-500 dark:text-zinc-400" />
+                                    <flux:text size="sm">{{ __('Adding to the gallery…') }}</flux:text>
+                                </div>
+                            </div>
+
+                            <flux:error name="uploads" />
+                        </flux:field>
                     @endif
-                </div>
 
-                <flux:table>
-                    <flux:table.columns>
-                        <flux:table.column>{{ __('Stop') }}</flux:table.column>
-                        <flux:table.column class="max-sm:hidden">{{ __('Dates') }}</flux:table.column>
-                        <flux:table.column class="max-md:hidden">{{ __('On the map') }}</flux:table.column>
-                        <flux:table.column></flux:table.column>
-                    </flux:table.columns>
-
-                    <flux:table.rows>
-                        @forelse ($this->stops as $stop)
-                            <flux:table.row :key="$stop->id">
-                                <flux:table.cell class="whitespace-normal">
-                                    <span class="font-medium">{{ $loop->iteration }}. {{ $stop->location }}</span>
-                                    @if ($stop->country_code)
-                                        <flux:text size="sm">{{ $stop->country_code }}</flux:text>
-                                    @endif
-                                </flux:table.cell>
-                                <flux:table.cell class="max-sm:hidden">
-                                    @if ($stop->starts_on)
-                                        {{ $stop->starts_on->toFormattedDateString() }}@if ($stop->ends_on && ! $stop->ends_on->equalTo($stop->starts_on)) – {{ $stop->ends_on->toFormattedDateString() }}@endif
+                    @if ($this->gallery->isEmpty())
+                        <flux:text>{{ __('Nothing in the gallery yet.') }}</flux:text>
+                    @else
+                        <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                            @foreach ($this->gallery as $media)
+                                <flux:card class="flex flex-col gap-2 p-2!" wire:key="media-{{ $media->id }}">
+                                    @if ($media->media_type === MediaType::Image)
+                                        <div x-data="{ broken: false }" x-init="broken = $refs.image.complete && $refs.image.naturalWidth === 0">
+                                            <img
+                                                x-ref="image"
+                                                x-show="! broken"
+                                                x-on:error="broken = true"
+                                                src="{{ $media->url() }}"
+                                                alt="{{ $media->featured_for_item_id !== null ? __(':item, the featured photo', ['item' => $this->listing->name]) : __(':item, photo :number', ['item' => $this->listing->name, 'number' => $loop->iteration]) }}"
+                                                class="aspect-video w-full rounded-md object-cover"
+                                            />
+                                            <div x-show="broken" style="display: none" class="flex aspect-video flex-col items-center justify-center gap-1 rounded-md bg-zinc-100 text-center dark:bg-white/10">
+                                                <flux:icon.photo class="text-zinc-400 dark:text-zinc-500" />
+                                                <flux:text size="sm">{{ __('This image cannot be shown') }}</flux:text>
+                                            </div>
+                                        </div>
                                     @else
-                                        —
-                                    @endif
-                                </flux:table.cell>
-                                <flux:table.cell class="max-md:hidden">{{ $stop->latitude !== null ? __('Yes') : __('Not yet') }}</flux:table.cell>
-                                <flux:table.cell align="end">
-                                    @if ($this->canEdit)
-                                        <div class="flex justify-end gap-1">
-                                            <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="openStop({{ $stop->id }})">{{ __('Edit') }}</flux:button>
-                                            <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="removeStop({{ $stop->id }})" wire:confirm="{{ __('Remove this stop from the tour?') }}">{{ __('Remove') }}</flux:button>
+                                        <div class="flex aspect-video items-center justify-center rounded-md bg-zinc-100 dark:bg-white/10">
+                                            <flux:icon :icon="$media->media_type === MediaType::Video ? 'film' : 'document-text'" />
                                         </div>
                                     @endif
-                                </flux:table.cell>
-                            </flux:table.row>
-                        @empty
-                            <flux:table.row>
-                                <flux:table.cell colspan="4" class="py-8 text-center">{{ __('No stops yet.') }}</flux:table.cell>
-                            </flux:table.row>
-                        @endforelse
-                    </flux:table.rows>
-                </flux:table>
-            </section>
+
+                                    <flux:text size="sm" class="truncate">{{ $media->file_name }}</flux:text>
+
+                                    <div class="flex flex-wrap items-center gap-1">
+                                        @if ($media->featured_for_item_id !== null)
+                                            <flux:badge color="zinc" size="sm">{{ __('Featured') }}</flux:badge>
+                                        @elseif ($this->canEdit && $media->media_type === MediaType::Image)
+                                            <flux:button size="xs" variant="ghost" class="max-sm:h-11! max-sm:px-3!" wire:click="feature({{ $media->id }})">{{ __('Feature') }}</flux:button>
+                                        @endif
+
+                                        @if ($this->canEdit)
+                                            <flux:button size="xs" variant="ghost" class="max-sm:h-11! max-sm:px-3!" wire:click="confirmRemoval('media', {{ $media->id }})">{{ __('Remove') }}</flux:button>
+                                        @endif
+                                    </div>
+                                </flux:card>
+                            @endforeach
+                        </div>
+                    @endif
+                </section>
+            @endif
+        </div>
+    </div>
+
+    @if ($this->listing)
+        @if ($this->listing->item_status->isEditable())
+            @can('submit', $this->listing)
+                <flux:modal name="send-listing" class="md:w-[28rem]">
+                    <form wire:submit="submit" class="space-y-6">
+                        <div>
+                            <flux:heading size="lg">{{ $this->publishesAtOnce ? __('Publish :item now?', ['item' => $this->listing->name]) : __('Send :item for approval?', ['item' => $this->listing->name]) }}</flux:heading>
+                            <flux:text class="mt-2">
+                                @if ($this->publishesAtOnce)
+                                    {{ __('Your agency asks for no approval, so it goes on sale in the app at once.') }}
+                                @elseif ($this->approvesAsSent)
+                                    {{ __('As a manager, sending it approves it. It goes on sale once it is published from Listing approvals.') }}
+                                @else
+                                    {{ __('A manager reviews it before it goes on sale. It cannot be changed while it waits.') }}
+                                @endif
+                                {{ __('Your edits on this page are saved first.') }}
+                            </flux:text>
+                        </div>
+
+                        <div class="flex justify-end gap-2">
+                            <flux:modal.close>
+                                <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                            </flux:modal.close>
+
+                            <flux:button type="submit" variant="primary">{{ $this->publishesAtOnce ? __('Publish now') : __('Send for approval') }}</flux:button>
+                        </div>
+                    </form>
+                </flux:modal>
+            @endcan
         @endif
 
-        <section class="flex flex-col gap-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <flux:heading size="lg" level="2">{{ __('Options') }}</flux:heading>
-                    <flux:text class="mt-1">{{ __('What customers book, each with its own price and stock.') }}</flux:text>
-                </div>
+        @if ($this->listing->item_status === ItemStatus::Published)
+            @can('publish', $this->listing)
+                <flux:modal name="unpublish-listing" class="md:w-[28rem]">
+                    <form wire:submit="unpublish" class="space-y-6">
+                        <div>
+                            <flux:heading size="lg">{{ __('Take :item off sale?', ['item' => $this->listing->name]) }}</flux:heading>
+                            <flux:text class="mt-2">{{ __('Customers can no longer find or book it in the app. Bookings already made stand. It stays approved, so you can put it back on sale from Listing approvals, or reject it there to send it back for changes.') }}</flux:text>
+                        </div>
 
-                @if ($this->canEdit)
-                    <flux:button size="sm" icon="plus" wire:click="openOption">{{ __('Add option') }}</flux:button>
-                @endif
-            </div>
+                        <div class="flex justify-end gap-2">
+                            <flux:modal.close>
+                                <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                            </flux:modal.close>
 
-            <flux:table>
-                <flux:table.columns>
-                    <flux:table.column>{{ __('Option') }}</flux:table.column>
-                    <flux:table.column class="max-sm:hidden">{{ __('Sold') }}</flux:table.column>
-                    <flux:table.column align="end">{{ __('Price') }}</flux:table.column>
-                    <flux:table.column></flux:table.column>
-                </flux:table.columns>
+                            <flux:button type="submit" variant="danger">{{ __('Take off sale') }}</flux:button>
+                        </div>
+                    </form>
+                </flux:modal>
+            @endcan
+        @endif
 
-                <flux:table.rows>
-                    @forelse ($this->options as $option)
-                        <flux:table.row :key="$option->id">
-                            <flux:table.cell class="whitespace-normal">
-                                <span class="font-medium">{{ $option->name }}</span>
-                                @unless ($option->is_active)
-                                    <flux:badge color="zinc" size="sm" inset="top bottom">{{ __('Off') }}</flux:badge>
-                                @endunless
-                                @if ($option->description)
-                                    <flux:text size="sm">{{ $option->description }}</flux:text>
-                                @endif
-                            </flux:table.cell>
-                            <flux:table.cell class="max-sm:hidden">
-                                {{ $option->availability_mode->label() }}
-                                @if ($option->availability_mode === AvailabilityMode::Nightly)
-                                    <flux:text size="sm">{{ $option->max_nights ? __(':min to :max nights', ['min' => $option->min_nights, 'max' => $option->max_nights]) : __(':min nights or more', ['min' => $option->min_nights]) }}</flux:text>
-                                @endif
-                            </flux:table.cell>
-                            <flux:table.cell align="end">{{ $option->price->format() }}</flux:table.cell>
-                            <flux:table.cell align="end">
-                                <div class="flex justify-end gap-1">
-                                    @if ($option->availability_mode->consumesInventory())
-                                        <flux:button size="xs" variant="ghost" inset="top bottom" :href="route('tenant.catalog.inventory', [$this->listing->id, $option->id])" wire:navigate>{{ __('Stock') }}</flux:button>
-                                    @endif
-                                    @if ($this->canEdit)
-                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="openOption({{ $option->id }})">{{ __('Edit') }}</flux:button>
-                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="toggleOption({{ $option->id }})">{{ $option->is_active ? __('Turn off') : __('Turn on') }}</flux:button>
-                                    @endif
-                                </div>
-                            </flux:table.cell>
-                        </flux:table.row>
-                    @empty
-                        <flux:table.row>
-                            <flux:table.cell colspan="4" class="py-8 text-center">{{ __('No options yet. A listing needs at least one to be booked.') }}</flux:table.cell>
-                        </flux:table.row>
-                    @endforelse
-                </flux:table.rows>
-            </flux:table>
-        </section>
+        <flux:modal name="confirm-removal" class="md:w-[28rem]">
+            @if ($this->removal)
+                <form wire:submit="remove" class="space-y-6">
+                    <div>
+                        <flux:heading size="lg">{{ $this->removal['heading'] }}</flux:heading>
+                        <flux:text class="mt-2">{{ $this->removal['text'] }}</flux:text>
+                    </div>
 
-        <section class="flex flex-col gap-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <flux:heading size="lg" level="2">{{ __('Booking questions') }}</flux:heading>
-                    <flux:text class="mt-1">{{ __('What the guest is asked when they book, such as a passport number or a T-shirt size.') }}</flux:text>
-                </div>
+                    <div class="flex justify-end gap-2">
+                        <flux:modal.close>
+                            <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                        </flux:modal.close>
 
-                @if ($this->canEdit)
-                    <flux:button size="sm" icon="plus" wire:click="openQuestion">{{ __('Add question') }}</flux:button>
-                @endif
-            </div>
-
-            <flux:table>
-                <flux:table.columns>
-                    <flux:table.column>{{ __('Question') }}</flux:table.column>
-                    <flux:table.column class="max-sm:hidden">{{ __('Answer') }}</flux:table.column>
-                    <flux:table.column></flux:table.column>
-                </flux:table.columns>
-
-                <flux:table.rows>
-                    @forelse ($this->questions as $question)
-                        <flux:table.row :key="$question->id">
-                            <flux:table.cell class="whitespace-normal">
-                                <span class="font-medium">{{ $loop->iteration }}. {{ $question->label }}</span>
-                                @if ($question->is_required)
-                                    <flux:badge color="zinc" size="sm" inset="top bottom">{{ __('Required') }}</flux:badge>
-                                @endif
-                            </flux:table.cell>
-                            <flux:table.cell class="max-sm:hidden whitespace-normal">
-                                {{ $question->question_type->label() }}
-                                @if ($question->question_type === BookingQuestionType::Choice)
-                                    <flux:text size="sm">{{ implode(' · ', $question->choices ?? []) }}</flux:text>
-                                @endif
-                            </flux:table.cell>
-                            <flux:table.cell align="end">
-                                @if ($this->canEdit)
-                                    <div class="flex justify-end gap-1">
-                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="openQuestion({{ $question->id }})">{{ __('Edit') }}</flux:button>
-                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="removeQuestion({{ $question->id }})" wire:confirm="{{ __('Stop asking this question? Answers already given stay on their bookings.') }}">{{ __('Remove') }}</flux:button>
-                                    </div>
-                                @endif
-                            </flux:table.cell>
-                        </flux:table.row>
-                    @empty
-                        <flux:table.row>
-                            <flux:table.cell colspan="3" class="py-8 text-center">{{ __('No questions. The guest is asked only for the dates and who is travelling.') }}</flux:table.cell>
-                        </flux:table.row>
-                    @endforelse
-                </flux:table.rows>
-            </flux:table>
-        </section>
-
-        <section class="flex flex-col gap-4">
-            <div>
-                <flux:heading size="lg" level="2">{{ __('Gallery') }}</flux:heading>
-                <flux:text class="mt-1">{{ __('Images, a video or a PDF brochure. The featured image leads the listing in the app.') }}</flux:text>
-            </div>
-
-            @if ($this->canEdit)
-                <flux:field>
-                    <flux:input type="file" wire:model="upload" accept="image/png,image/jpeg,image/webp,video/mp4,application/pdf" :aria-label="__('Add to the gallery')" />
-                    <flux:description>{{ __('PNG, JPEG or WebP up to 5 MB, MP4 up to 50 MB, PDF up to 10 MB.') }}</flux:description>
-                    <flux:error name="upload" />
-                </flux:field>
+                        <flux:button type="submit" variant="danger">{{ $this->removal['button'] }}</flux:button>
+                    </div>
+                </form>
             @endif
-
-            @if ($this->gallery->isEmpty())
-                <flux:text>{{ __('Nothing in the gallery yet.') }}</flux:text>
-            @else
-                <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                    @foreach ($this->gallery as $media)
-                        <flux:card class="flex flex-col gap-2 p-2!" wire:key="media-{{ $media->id }}">
-                            @if ($media->media_type === MediaType::Image)
-                                <img src="{{ $media->url() }}" alt="{{ $media->file_name }}" class="aspect-video w-full rounded-md object-cover" />
-                            @else
-                                <div class="flex aspect-video items-center justify-center rounded-md bg-zinc-100 dark:bg-white/10">
-                                    <flux:icon :icon="$media->media_type === MediaType::Video ? 'film' : 'document-text'" />
-                                </div>
-                            @endif
-
-                            <flux:text size="sm" class="truncate">{{ $media->file_name }}</flux:text>
-
-                            <div class="flex flex-wrap items-center gap-1">
-                                @if ($media->featured_for_item_id !== null)
-                                    <flux:badge color="amber" size="sm">{{ __('Featured') }}</flux:badge>
-                                @elseif ($this->canEdit && $media->media_type === MediaType::Image)
-                                    <flux:button size="xs" variant="ghost" wire:click="feature({{ $media->id }})">{{ __('Feature') }}</flux:button>
-                                @endif
-
-                                @if ($this->canEdit)
-                                    <flux:button size="xs" variant="ghost" wire:click="removeMedia({{ $media->id }})" wire:confirm="{{ __('Remove this file from the gallery?') }}">{{ __('Remove') }}</flux:button>
-                                @endif
-                            </div>
-                        </flux:card>
-                    @endforeach
-                </div>
-            @endif
-        </section>
+        </flux:modal>
 
         <flux:modal name="stop-form" class="md:w-[32rem]">
             <form wire:submit="saveStop" class="space-y-6">

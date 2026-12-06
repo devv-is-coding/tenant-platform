@@ -259,92 +259,97 @@ new #[Title('Listing approvals')] class extends Component {
         @endfeature
     @endif
 
-    <section class="flex flex-col gap-4">
-        <flux:heading size="lg" level="2">{{ __('Waiting for a decision') }}</flux:heading>
+    <div class="grid gap-6 lg:grid-cols-2">
+        <flux:card class="flex flex-col gap-4">
+            <flux:heading size="lg" level="2">{{ __('Waiting for a decision') }}</flux:heading>
 
-        <flux:table>
-            <flux:table.columns>
-                <flux:table.column>{{ __('Listing') }}</flux:table.column>
-                <flux:table.column class="max-md:hidden">{{ __('Type') }}</flux:table.column>
-                <flux:table.column class="max-lg:hidden">{{ __('Sent back before') }}</flux:table.column>
-                <flux:table.column></flux:table.column>
-            </flux:table.columns>
+            <flux:table>
+                <flux:table.columns>
+                    <flux:table.column>{{ __('Listing') }}</flux:table.column>
+                    <flux:table.column class="max-md:hidden">{{ __('Type') }}</flux:table.column>
+                    <flux:table.column class="max-xl:hidden">{{ __('Sent back before') }}</flux:table.column>
+                    <flux:table.column></flux:table.column>
+                </flux:table.columns>
 
-            <flux:table.rows>
-                @forelse ($this->pending as $item)
-                    <flux:table.row :key="$item->id">
-                        <flux:table.cell>
-                            <span class="font-medium">{{ $item->name }}</span>
-                            <flux:text size="sm">{{ $this->people[$item->created_by] ?? '—' }} · {{ $item->submitted_at?->diffForHumans() }}</flux:text>
-                        </flux:table.cell>
+                <flux:table.rows>
+                    @forelse ($this->pending as $item)
+                        <flux:table.row :key="$item->id">
+                            <flux:table.cell>
+                                <span class="font-medium">{{ $item->name }}</span>
+                                <flux:text size="sm">{{ $this->people[$item->created_by] ?? '—' }} · {{ $item->submitted_at?->diffForHumans() }}</flux:text>
+                                @if (filled($item->rejection_reason))
+                                    <flux:text size="sm" class="mt-1 whitespace-normal xl:hidden">{{ __('Sent back before: :reason', ['reason' => $item->rejection_reason]) }}</flux:text>
+                                @endif
+                            </flux:table.cell>
 
-                        <flux:table.cell class="max-md:hidden">{{ $item->item_type->label() }}</flux:table.cell>
+                            <flux:table.cell class="max-md:hidden">{{ $item->item_type->label() }}</flux:table.cell>
 
-                        <flux:table.cell class="max-lg:hidden whitespace-normal">{{ $item->rejection_reason ?? '—' }}</flux:table.cell>
+                            <flux:table.cell class="max-xl:hidden whitespace-normal">{{ $item->rejection_reason ?? '—' }}</flux:table.cell>
 
-                        <flux:table.cell align="end">
-                            <div class="flex justify-end gap-1">
-                                @can('decide', $item)
-                                    <flux:button size="xs" variant="primary" inset="top bottom" wire:click="confirmApprove({{ $item->id }})">{{ __('Approve') }}</flux:button>
-                                    <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="confirmReject({{ $item->id }})">{{ __('Reject') }}</flux:button>
-                                @endcan
-                            </div>
-                        </flux:table.cell>
-                    </flux:table.row>
-                @empty
-                    <flux:table.row>
-                        <flux:table.cell colspan="4" class="py-12 text-center">{{ __('No listings are waiting for a decision.') }}</flux:table.cell>
-                    </flux:table.row>
-                @endforelse
-            </flux:table.rows>
-        </flux:table>
-    </section>
+                            <flux:table.cell align="end">
+                                <div class="flex justify-end gap-1">
+                                    @can('decide', $item)
+                                        <flux:button size="xs" variant="primary" inset="top bottom" wire:click="confirmApprove({{ $item->id }})">{{ __('Approve') }}</flux:button>
+                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="confirmReject({{ $item->id }})">{{ __('Reject') }}</flux:button>
+                                    @endcan
+                                </div>
+                            </flux:table.cell>
+                        </flux:table.row>
+                    @empty
+                        <flux:table.row>
+                            <flux:table.cell colspan="4" class="py-12 text-center whitespace-normal">{{ __('No listings are waiting for a decision.') }}</flux:table.cell>
+                        </flux:table.row>
+                    @endforelse
+                </flux:table.rows>
+            </flux:table>
+        </flux:card>
 
-    <section class="flex flex-col gap-4">
-        <flux:heading size="lg" level="2">{{ __('Approved, not on sale yet') }}</flux:heading>
+        <flux:card class="flex flex-col gap-4">
+            <flux:heading size="lg" level="2">{{ __('Approved, not on sale yet') }}</flux:heading>
 
-        <flux:table>
-            <flux:table.columns>
-                <flux:table.column>{{ __('Listing') }}</flux:table.column>
-                <flux:table.column class="max-md:hidden">{{ __('Type') }}</flux:table.column>
-                <flux:table.column class="max-lg:hidden">{{ __('Approved') }}</flux:table.column>
-                <flux:table.column></flux:table.column>
-            </flux:table.columns>
+            <flux:table>
+                <flux:table.columns>
+                    <flux:table.column>{{ __('Listing') }}</flux:table.column>
+                    <flux:table.column class="max-md:hidden">{{ __('Type') }}</flux:table.column>
+                    <flux:table.column class="max-xl:hidden">{{ __('Approved') }}</flux:table.column>
+                    <flux:table.column></flux:table.column>
+                </flux:table.columns>
 
-            <flux:table.rows>
-                @forelse ($this->approved as $item)
-                    <flux:table.row :key="$item->id">
-                        <flux:table.cell>
-                            <span class="font-medium">{{ $item->name }}</span>
-                            <flux:text size="sm">{{ $this->people[$item->created_by] ?? '—' }}</flux:text>
-                        </flux:table.cell>
+                <flux:table.rows>
+                    @forelse ($this->approved as $item)
+                        <flux:table.row :key="$item->id">
+                            <flux:table.cell>
+                                <span class="font-medium">{{ $item->name }}</span>
+                                <flux:text size="sm">{{ $this->people[$item->created_by] ?? '—' }}</flux:text>
+                            </flux:table.cell>
 
-                        <flux:table.cell class="max-md:hidden">{{ $item->item_type->label() }}</flux:table.cell>
+                            <flux:table.cell class="max-md:hidden">{{ $item->item_type->label() }}</flux:table.cell>
 
-                        <flux:table.cell class="max-lg:hidden">
-                            {{ $item->approved_at?->toFormattedDateString() }}
-                            <flux:text size="sm">{{ $this->people[$item->approved_by] ?? '—' }}</flux:text>
-                        </flux:table.cell>
+                            <flux:table.cell class="max-xl:hidden">
+                                {{ $item->approved_at?->toFormattedDateString() }}
+                                <flux:text size="sm">{{ $this->people[$item->approved_by] ?? '—' }}</flux:text>
+                            </flux:table.cell>
 
-                        <flux:table.cell align="end">
-                            <div class="flex justify-end gap-1">
-                                @can('publish', $item)
-                                    <flux:button size="xs" variant="primary" inset="top bottom" wire:click="confirmPublish({{ $item->id }})">{{ __('Publish') }}</flux:button>
-                                @endcan
-                                @can('decide', $item)
-                                    <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="confirmReject({{ $item->id }})">{{ __('Reject') }}</flux:button>
-                                @endcan
-                            </div>
-                        </flux:table.cell>
-                    </flux:table.row>
-                @empty
-                    <flux:table.row>
-                        <flux:table.cell colspan="4" class="py-12 text-center">{{ __('Every approved listing is on sale.') }}</flux:table.cell>
-                    </flux:table.row>
-                @endforelse
-            </flux:table.rows>
-        </flux:table>
-    </section>
+                            <flux:table.cell align="end">
+                                <div class="flex justify-end gap-1">
+                                    @can('publish', $item)
+                                        <flux:button size="xs" variant="primary" inset="top bottom" wire:click="confirmPublish({{ $item->id }})">{{ __('Publish') }}</flux:button>
+                                    @endcan
+                                    @can('decide', $item)
+                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="confirmReject({{ $item->id }})">{{ __('Reject') }}</flux:button>
+                                    @endcan
+                                </div>
+                            </flux:table.cell>
+                        </flux:table.row>
+                    @empty
+                        <flux:table.row>
+                            <flux:table.cell colspan="4" class="py-12 text-center whitespace-normal">{{ __('Every approved listing is on sale.') }}</flux:table.cell>
+                        </flux:table.row>
+                    @endforelse
+                </flux:table.rows>
+            </flux:table>
+        </flux:card>
+    </div>
 
     @if ($this->recentlyDecided->isNotEmpty())
         <section class="flex flex-col gap-4">

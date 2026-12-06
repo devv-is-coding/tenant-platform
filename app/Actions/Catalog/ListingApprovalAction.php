@@ -9,6 +9,7 @@ use App\Models\Item;
 use App\Models\Settings;
 use App\Models\User;
 use App\Services\Audit\AuditRecorder;
+use App\Services\Catalog\ListingReadiness;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -27,7 +28,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ListingApprovalAction
 {
-    public function __construct(private AuditRecorder $auditRecorder) {}
+    public function __construct(private AuditRecorder $auditRecorder, private ListingReadiness $readiness) {}
 
     /**
      * Send a draft or rejected listing for a manager's approval, or publish
@@ -38,7 +39,11 @@ class ListingApprovalAction
      * through Pending to Approved in one step, and is still published as a
      * step of its own. Staff listings wait for a decider.
      *
-     * @throws ValidationException for a listing that cannot be sent from its status
+     * Only a listing with what it needs is sent (ListingReadiness, UX-2); the
+     * status is checked first, so a listing that cannot be sent at all says
+     * so rather than listing what it lacks.
+     *
+     * @throws ValidationException for a listing that cannot be sent from its status, or is missing what it needs
      */
     public function submit(User $actor, Item $item): Item
     {
@@ -47,6 +52,13 @@ class ListingApprovalAction
         return DB::transaction(function () use ($actor, $item): Item {
             $locked = $this->lockFor($item, ItemStatus::Pending, [ItemStatus::Draft, ItemStatus::Rejected], __('sent for approval'));
             $before = $locked->item_status;
+            $missing = $this->readiness->missingFor($locked);
+
+            if ($missing !== []) {
+                throw ValidationException::withMessages([
+                    'readiness' => __('Finish the listing before sending it: :missing.', ['missing' => mb_strtolower(implode(', ', $missing))]),
+                ]);
+            }
 
             if (! Settings::current()->requires_listing_approval) {
                 $locked->forceFill([
