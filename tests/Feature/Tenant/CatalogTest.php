@@ -184,7 +184,7 @@ test('an empty listing lists what it still needs, and is not sent', function () 
 
 test('a listing a manager sent back repeats the reason beside sending, with who sent it back and when', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
-    $manager = User::factory()->role(Role::Manager)->for($tenant)->create(['first_name' => 'Rosa', 'last_name' => 'Villanueva']);
+    $manager = User::factory()->role(Role::Manager)->for($tenant)->create(['first_name' => 'Rosa', 'middle_name' => null, 'last_name' => 'Villanueva']);
     $tour = withinTenant($tenant, function () use ($manager): Item {
         $tour = readyTour();
         $tour->forceFill(['item_status' => ItemStatus::Rejected, 'rejection_reason' => 'Add the pickup time.', 'rejected_at' => '2026-12-03 09:00:00', 'approved_by' => $manager->id])->save();
