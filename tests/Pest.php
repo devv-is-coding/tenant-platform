@@ -29,6 +29,7 @@ use App\ValueObjects\DateRange;
 use App\ValueObjects\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -36,6 +37,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Features;
 use Stancl\Tenancy\Events\TenantCreated;
+use Stancl\Tenancy\TenantDatabaseManagers\SQLiteDatabaseManager;
 use Stripe\StripeClient;
 use Stripe\StripeObject;
 use Stripe\Util\RequestOptions;
@@ -161,7 +163,49 @@ function cleanUpTenancy(): void
     Tenant::withTrashed()->get()->each(function (Tenant $tenant): void {
         File::deleteDirectory(storage_path("tenant{$tenant->id}"));
         $tenant->forceDelete();
+        ensureAgencyDatabaseIsGone($tenant);
     });
+}
+
+/**
+ * Make sure a deleted agency's SQLite database file is really gone.
+ *
+ * stancl's delete swallows a failed unlink(), and on Windows unlink() fails
+ * while anything has the file open: a connection PHP has not freed yet, or
+ * another program reading the new file for a moment (a virus scan, a file
+ * watcher). The file then stayed behind, and a later test failed on it: one
+ * reusing the same id (the onboarding tests' "valencia") or a random id that
+ * collided with it. So close every connection to the file, free PHP's
+ * leftover objects and retry for up to a second; a file that still will not
+ * go fails the test that left it, instead of a later one.
+ */
+function ensureAgencyDatabaseIsGone(Tenant $tenant): void
+{
+    $database = $tenant->database();
+
+    if (! $database->manager() instanceof SQLiteDatabaseManager) {
+        return;
+    }
+
+    $file = database_path($database->getName());
+
+    for ($attempt = 1; file_exists($file) && $attempt <= 10; $attempt++) {
+        foreach (DB::getConnections() as $name => $connection) {
+            if ($connection->getDatabaseName() === $file) {
+                DB::purge($name);
+            }
+        }
+
+        gc_collect_cycles();
+
+        if (! @unlink($file)) {
+            usleep(100_000);
+        }
+    }
+
+    if (file_exists($file)) {
+        throw new RuntimeException("The agency database {$file} could not be deleted: something still has it open.");
+    }
 }
 
 /**
