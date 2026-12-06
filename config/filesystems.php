@@ -21,6 +21,24 @@ $s3 = [
  */
 $agencyFilesOnS3 = env('AGENCY_FILES_DRIVER', 'local') === 's3';
 
+/*
+ * Where agencies' public files (gallery media, logos) live: on ImageKit
+ * (AGENCY_MEDIA_DRIVER=imagekit), which stores them and serves them optimised
+ * from its CDN, or with every other agency file (AGENCY_FILES_DRIVER). Under
+ * IMAGEKIT_ROOT, tenancy gives each agency its own `tenant{id}` folder.
+ * Livewire's temporary uploads never go to ImageKit.
+ */
+$agencyMediaOnImageKit = env('AGENCY_MEDIA_DRIVER') === 'imagekit';
+
+$imageKit = [
+    'driver' => 'imagekit',
+    'private_key' => env('IMAGEKIT_PRIVATE_KEY'),
+    'url' => env('IMAGEKIT_URL_ENDPOINT'),
+    'root' => env('IMAGEKIT_ROOT', ''),
+    'throw' => false,
+    'report' => true,
+];
+
 return [
 
     /*
@@ -62,14 +80,14 @@ return [
         // An agency's public files: gallery media and its logo. On S3 no
         // per-object ACL is set (most buckets refuse ACLs); the bucket's own
         // policy makes the agency prefixes publicly readable.
-        'public' => $agencyFilesOnS3 ? $s3 : [
+        'public' => $agencyMediaOnImageKit ? $imageKit : ($agencyFilesOnS3 ? $s3 : [
             'driver' => 'local',
             'root' => storage_path('app/public'),
             'url' => rtrim((string) env('APP_URL', 'http://localhost'), '/').'/storage',
             'visibility' => 'public',
             'throw' => false,
             'report' => false,
-        ],
+        ]),
 
         // Livewire's temporary uploads, which must be readable from whichever
         // node handles the next request. On S3 the driver is named

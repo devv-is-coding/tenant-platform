@@ -171,6 +171,20 @@ test('inside an agency, its managers and admin get the approvals, with how many 
     'staff' => [Role::Staff, false],
 ]);
 
+test('inside an agency, its managers and admin get the payments under Money, and the admin on a plan with analytics its income and usage; staff get neither', function (Role $role, ?PlanTier $tier, ?array $routes) {
+    $tenant = tenantOnDomain(tier: $tier);
+    tenancy()->initialize($tenant);
+
+    $money = collect(navigationFor(User::factory()->role($role)->for($tenant)->create(), tenantContext: true))->firstWhere('label', 'Money');
+
+    expect($money === null ? null : navigationHrefs([$money]))->toBe($routes === null ? null : array_map(route(...), $routes));
+})->with([
+    'admin on Pro' => [Role::Admin, PlanTier::Pro, ['tenant.payments', 'tenant.analytics']],
+    'admin with no plan' => [Role::Admin, null, ['tenant.payments']],
+    'manager on Pro' => [Role::Manager, PlanTier::Pro, ['tenant.payments']],
+    'staff on Pro' => [Role::Staff, PlanTier::Pro, null],
+]);
+
 test('inside an agency, all staff get the bookings; managers and the admin also see how many wait for a decision', function (Role $role, ?int $count) {
     $tenant = tenantOnDomain();
     tenancy()->initialize($tenant);

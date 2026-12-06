@@ -27,7 +27,7 @@ class RenderedNavigation
      * Bump to drop every cached menu, such as after changing its markup in a
      * way the key cannot see.
      */
-    private const VERSION = 1;
+    private const VERSION = 2;
 
     /**
      * How long a cached menu is kept, in seconds.

@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use LogicException;
@@ -20,8 +21,9 @@ use LogicException;
  * generated on every read (url()).
  *
  * Gallery files go on the agency's own `public` disk, which tenancy roots in
- * its storage folder (or, on S3, under its `tenant{id}/` prefix), so one
- * agency's files are never read through another's.
+ * its storage folder (or, on S3, under its `tenant{id}/` prefix; on ImageKit,
+ * in its `tenant{id}` folder), so one agency's files are never read through
+ * another's.
  *
  * At most one image per item is featured: `featured_for_item_id` holds the
  * item's id on that one row and is unique. A deleted row gives the slot up,
@@ -126,9 +128,9 @@ class Media extends Model
      * While the agency's `public` disk is local it is rooted in the agency's
      * storage folder, which no web server path points at, so its files are
      * served through tenancy's asset route on the agency's own domain. Any
-     * other disk, the `public` disk on S3 included, names its own URL; on S3
-     * that URL carries the agency's `tenant{id}/` prefix, so build it inside
-     * the agency.
+     * other disk, the `public` disk on S3 or ImageKit included, names its own
+     * URL; that URL carries the agency's `tenant{id}` prefix, so build it
+     * inside the agency.
      */
     public static function urlFor(string $disk, string $path): string
     {
@@ -136,7 +138,14 @@ class Media extends Model
             && config('filesystems.disks.'.self::DISK.'.driver') === 'local'
             && tenancy()->initialized;
 
-        return $servedByTenancy ? tenant_asset($path) : Storage::disk($disk)->url($path);
+        if ($servedByTenancy) {
+            return tenant_asset($path);
+        }
+
+        /** @var FilesystemAdapter $storage every disk the app configures is one; the facade names only the contract, which has no url() */
+        $storage = Storage::disk($disk);
+
+        return $storage->url($path);
     }
 
     /**

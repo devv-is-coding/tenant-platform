@@ -24,14 +24,24 @@ use InvalidArgumentException;
  * incremented) and `payment_status` derived from it (never assigned).
  *
  * Two ways in. Staff record cash and bank transfers by hand, and may not take
- * more than is owed. Card payments come only from Stripe's signed webhook,
- * keyed by what Stripe settled, so a replayed event writes nothing new; money
- * Stripe already took is recorded even when it overpays, because refusing it
- * would not give it back.
+ * more than is owed. Card payments come only from Stripe, through its signed
+ * webhook or a manager's sync with it (StripePaymentSync), keyed by what
+ * Stripe settled, so a replayed event or a sync after the webhook writes
+ * nothing new; money Stripe already took is recorded even when it overpays,
+ * because refusing it would not give it back.
  */
 class PaymentService
 {
     use RecordsAuditEvents;
+
+    /**
+     * Get the idempotency key of the payment that settles a Stripe invoice,
+     * the same whichever way the payment is found.
+     */
+    public static function stripeInvoiceKey(string $invoiceId): string
+    {
+        return 'stripe:invoice:'.$invoiceId;
+    }
 
     /**
      * Record a cash or bank-transfer payment a staff member took by hand.

@@ -15,6 +15,7 @@ use Stancl\Tenancy\TenantDatabaseManagers\SQLiteDatabaseManager;
 use Stancl\Tenancy\UUIDGenerator;
 
 $agencyFilesOnS3 = env('AGENCY_FILES_DRIVER', 'local') === 's3';
+$agencyMediaOnImageKit = env('AGENCY_MEDIA_DRIVER') === 'imagekit';
 
 return [
     'tenant_model' => Tenant::class,
@@ -126,11 +127,13 @@ return [
          * On S3 (AGENCY_FILES_DRIVER, config/filesystems.php) `public` and
          * `uploads` have no override: the bootstrapper then prefixes every key
          * with `tenant{id}/`, keeping each agency's files apart in the bucket.
+         * On ImageKit (AGENCY_MEDIA_DRIVER) `public` has none either, so each
+         * agency gets its own `tenant{id}` folder under IMAGEKIT_ROOT.
          */
         'root_override' => array_filter([
             // Disks whose roots should be overridden after storage_path() is suffixed.
             'local' => '%storage_path%/app/',
-            'public' => $agencyFilesOnS3 ? null : '%storage_path%/app/public/',
+            'public' => $agencyFilesOnS3 || $agencyMediaOnImageKit ? null : '%storage_path%/app/public/',
             'uploads' => $agencyFilesOnS3 ? null : '%storage_path%/app/',
         ]),
 

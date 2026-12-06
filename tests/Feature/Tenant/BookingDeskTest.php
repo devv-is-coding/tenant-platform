@@ -1,15 +1,19 @@
 <?php
 
+use App\Enums\AuditAction;
 use App\Enums\BookingPaymentStatus;
 use App\Enums\BookingQuestionType;
 use App\Enums\FulfilmentStatus;
+use App\Enums\NotificationType;
 use App\Enums\PaymentMethod;
 use App\Enums\PlanTier;
 use App\Enums\Role;
 use App\Enums\TenantStatus;
+use App\Models\AuditEvent;
 use App\Models\Booking;
 use App\Models\BookingAnswer;
 use App\Models\CheckIn;
+use App\Models\Notification;
 use App\Models\Payment;
 use App\Models\Tenant;
 use App\Models\User;
@@ -174,6 +178,82 @@ test('when Stripe refuses, the desk says so and keeps no link', function () {
         ->assertSet('payment_link', '')
         ->assertDispatched('toast-show', fn (string $event, array $params): bool => $event === 'toast-show' && $params['slots']['text'] === 'Stripe did not make the link. Try again in a moment, or take the payment another way.');
 });
+
+test('staff have Stripe email the guest the invoice for what is still owed; it is audited and the guest told', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $booking = withinTenant($tenant, function (): Booking {
+        $booking = approvedBookingOf599();
+        $booking->forceFill(['stripe_customer_id' => 'cus_1', 'stripe_invoice_id' => 'in_open', 'stripe_invoice_url' => 'https://invoice.stripe.com/i/in_open'])->save();
+
+        return $booking;
+    });
+    $sent = fakeStripe([
+        'GET /v1/invoices/in_open' => ['id' => 'in_open', 'object' => 'invoice', 'status' => 'open', 'amount_remaining' => 59900, 'hosted_invoice_url' => 'https://invoice.stripe.com/i/in_open'],
+        'POST /v1/invoices/in_open/send' => ['id' => 'in_open', 'object' => 'invoice', 'status' => 'open'],
+    ]);
+
+    bookingDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), $booking)
+        ->call('emailInvoice')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $event === 'toast-show' && $params['slots']['text'] === "Stripe emailed the invoice to {$booking->customer_email}.");
+
+    expect(collect($sent->getArrayCopy())->pluck(0)->all())->toBe(['GET /v1/invoices/in_open', 'POST /v1/invoices/in_open/send'])
+        ->and(AuditEvent::query()->where('action', AuditAction::PaymentInvoiceEmailed)->sole()->context)->toBe(['stripe_invoice_id' => 'in_open', 'email' => $booking->customer_email])
+        ->and(Notification::query()->where('notification_type', NotificationType::InvoiceSent)->sole()->only(['user_id', 'message']))
+        ->toBe(['user_id' => $booking->customer_id, 'message' => "The invoice for {$booking->reference} was sent to {$booking->customer_email}."]);
+});
+
+test('without Card payments in its plan the desk offers no invoice to email', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $booking = withinTenant($tenant, fn (): Booking => approvedBookingOf599());
+
+    bookingDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), $booking)
+        ->assertDontSee('Email invoice')
+        ->call('emailInvoice')
+        ->assertForbidden();
+});
+
+test('a booking paid through its Stripe invoice opens Stripe\'s receipt', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $booking = withinTenant($tenant, function (): Booking {
+        $booking = approvedBookingOf599();
+        $booking->forceFill(['stripe_invoice_id' => 'in_paid'])->save();
+        Payment::factory()->viaStripe()->for($booking)->amount(Money::parse('599.00', 'PHP'))->create(['idempotency_key' => 'stripe:invoice:in_paid']);
+        $booking->recomputeMoney();
+
+        return $booking;
+    });
+    fakeStripe(['GET /v1/invoices/in_paid' => ['id' => 'in_paid', 'object' => 'invoice', 'status' => 'paid', 'amount_paid' => 59900, 'currency' => 'php', 'invoice_pdf' => 'https://pay.stripe.com/invoice/in_paid/pdf', 'hosted_invoice_url' => 'https://invoice.stripe.com/i/in_paid']]);
+
+    bookingDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), $booking)
+        ->assertSee('Card receipt')
+        ->call('openReceipt')
+        ->assertSet('receipt_url', 'https://pay.stripe.com/invoice/in_paid/pdf')
+        ->assertDispatched('modal-show', name: 'card-receipt');
+});
+
+test('a booking paid in cash has no card receipt, and a Closed agency shows none', function (TenantStatus $status, bool $byCard) {
+    $tenant = tenantOnDomain($status, PlanTier::Basic);
+    $booking = withinTenant($tenant, function () use ($byCard): Booking {
+        $booking = approvedBookingOf599();
+        $booking->forceFill(['stripe_invoice_id' => 'in_paid'])->save();
+        ($byCard ? Payment::factory()->viaStripe()->state(['idempotency_key' => 'stripe:invoice:in_paid']) : Payment::factory())
+            ->for($booking)->amount(Money::parse('599.00', 'PHP'))->create();
+        $booking->recomputeMoney();
+
+        return $booking;
+    });
+    $sent = fakeStripe();
+
+    bookingDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), $booking)
+        ->assertDontSee('Card receipt')
+        ->call('openReceipt')
+        ->assertNotFound();
+
+    expect($sent->count())->toBe(0);
+})->with([
+    'paid in cash' => [TenantStatus::Active, false],
+    'a Closed agency' => [TenantStatus::Closed, true],
+]);
 
 test('the booking shows what the guest answered, under the line they answered it for, but a closed agency\'s hides the answers', function (TenantStatus $status, bool $answersShown) {
     $tenant = tenantOnDomain($status, PlanTier::Basic);

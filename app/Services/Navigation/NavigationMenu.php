@@ -13,6 +13,7 @@ use App\Models\Booking;
 use App\Models\CheckIn;
 use App\Models\CustomerTransfer;
 use App\Models\Item;
+use App\Models\Payment;
 use App\Models\PlanChangeRequest;
 use App\Models\Refund;
 use App\Models\RestoreRequest;
@@ -95,7 +96,9 @@ class NavigationMenu
     /**
      * Get the sections for a staff member on their agency's own domain: the
      * dashboard; for its Managers and Admin an Approvals menu with the
-     * decisions waiting on them; and for its Admin an Agency menu with how the agency runs
+     * decisions waiting on them and a Money menu with its payments (and, for
+     * the Admin on a plan with analytics, its income and usage); and for
+     * its Admin an Agency menu with how the agency runs
      * (team, settings, app branding) and its records with the platform
      * (plan and billing, audit log, restore requests).
      *
@@ -147,7 +150,7 @@ class NavigationMenu
         if ($user->can('viewAny', AuditEvent::class)) {
             $records[] = $this->link(
                 __('Audit log'),
-                __('Who changed what at the agency, and what the platform did.'),
+                __('Who changed what, what the platform did, and suspicious sign-ins.'),
                 route('tenant.audit'),
                 'clipboard-document-list',
                 'tenant.audit',
@@ -170,6 +173,7 @@ class NavigationMenu
         ]));
 
         $approvals = $this->approvalLinks($user);
+        $money = $this->moneyLinks($user);
 
         // Every member of staff sees the bookings; the count is the decisions
         // waiting on those who take them.
@@ -203,8 +207,44 @@ class NavigationMenu
             ...$reviews,
             ...$checkIn,
             ...($approvals === [] ? [] : [$this->dropdown(__('Approvals'), 'check-badge', [$this->group(null, $approvals)], count: $this->counts($user, true)['decisions'])]),
+            ...($money === [] ? [] : [$this->dropdown(__('Money'), 'banknotes', [$this->group(null, $money)])]),
             ...($groups === [] ? [] : [$this->dropdown(__('Agency'), 'building-office', $groups)]),
         ];
+    }
+
+    /**
+     * Get the agency's money views: every payment, for its Managers and its
+     * Admin (CP-11); income and how full its stock is, for its Admin when the
+     * plan includes analytics (CP-15).
+     *
+     * @return list<NavLink>
+     */
+    private function moneyLinks(User $user): array
+    {
+        $tenant = tenant();
+        $links = [];
+
+        if ($user->can('viewAny', Payment::class)) {
+            $links[] = $this->link(
+                __('Payments'),
+                __('Every payment taken, what came in, went back and is still owed.'),
+                route('tenant.payments'),
+                'banknotes',
+                'tenant.payments',
+            );
+        }
+
+        if ($tenant instanceof Tenant && $user->can('viewAgencyAnalytics', $tenant)) {
+            $links[] = $this->link(
+                __('Income & usage'),
+                __('Money in by day, week, month or year, and how full each option is.'),
+                route('tenant.analytics'),
+                'chart-bar',
+                'tenant.analytics',
+            );
+        }
+
+        return $links;
     }
 
     /**

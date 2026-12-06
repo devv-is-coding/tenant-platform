@@ -25,6 +25,8 @@ enum AuditAction: string
     case AuthPasswordReset = 'auth.password_reset';
     case AuthTwoFactorEnabled = 'auth.two_factor_enabled';
     case AuthTwoFactorDisabled = 'auth.two_factor_disabled';
+    case AuthLockout = 'auth.lockout';
+    case AuthAccessDenied = 'auth.access_denied';
 
     case UserCreated = 'user.created';
     case UserUpdated = 'user.updated';
@@ -120,6 +122,7 @@ enum AuditAction: string
 
     case PaymentRecorded = 'payment.recorded';
     case PaymentLinkGenerated = 'payment.link_generated';
+    case PaymentInvoiceEmailed = 'payment.invoice_emailed';
     case PaymentReceived = 'payment.received';
     case PaymentFailed = 'payment.failed';
 
@@ -157,5 +160,25 @@ enum AuditAction: string
     public function domain(): string
     {
         return Str::before($this->value, '.');
+    }
+
+    /**
+     * Get the actions that show someone trying what they may not (CP-12,
+     * capstone `get_suspicious_logs`): a wrong password, too many tries in a
+     * row, and a signed-in user refused a page or an action.
+     *
+     * @return list<self>
+     */
+    public static function suspicious(): array
+    {
+        return [self::AuthLoginFailed, self::AuthLockout, self::AuthAccessDenied];
+    }
+
+    /**
+     * Determine if the action is one of the suspicious ones.
+     */
+    public function isSuspicious(): bool
+    {
+        return in_array($this, self::suspicious(), true);
     }
 }

@@ -45,6 +45,10 @@ Route::middleware('tenant')->group(function () {
         Route::livewire('bookings/new', 'pages::tenant.new-booking')->name('tenant.bookings.create');
         Route::livewire('bookings/{booking}', 'pages::tenant.booking')->whereNumber('booking')->name('tenant.bookings.show');
         Route::livewire('refunds', 'pages::tenant.refunds')->name('tenant.refunds');
+        Route::livewire('payments', 'pages::tenant.payments')->name('tenant.payments');
+        Route::livewire('analytics', 'pages::tenant.analytics')
+            ->middleware(EnsureTenantHasFeature::using(PlanFeature::Analytics))
+            ->name('tenant.analytics');
         Route::livewire('reviews', 'pages::tenant.reviews')->name('tenant.reviews');
         Route::livewire('customer-transfers', 'pages::tenant.customer-transfers')->name('tenant.customer-transfers');
 

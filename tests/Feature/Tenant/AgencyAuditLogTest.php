@@ -125,6 +125,19 @@ test('each filter narrows the log to the matching events', function (array $filt
     'searching who did it' => [['search' => 'lorna'], ['event-3']],
 ]);
 
+test('the suspicious filter shows only failed sign-ins, lockouts and refusals, each marked', function () {
+    $tenant = tenantOnDomain();
+    $admin = seedAgencyAuditTrail($tenant);
+    recordAgencyEventOn($tenant, '2026-10-21 09:00:00', AuditAction::AuthLoginFailed, null, 'failed');
+    recordAgencyEventOn($tenant, '2026-10-22 09:00:00', AuditAction::AuthLockout, null, 'locked');
+    recordAgencyEventOn($tenant, '2026-10-23 09:00:00', AuditAction::AuthAccessDenied, $admin, 'refused');
+
+    $page = agencyAuditLog($tenant, $admin);
+
+    expect(substr_count($page->html(), 'data-test="suspicious"'))->toBe(3)
+        ->and(listedAgencyDescriptions($page->set('suspicious', true)))->toBe(['refused', 'locked', 'failed']);
+});
+
 test('a filter value that does not parse is ignored rather than refused', function () {
     $tenant = tenantOnDomain();
     $admin = seedAgencyAuditTrail($tenant);

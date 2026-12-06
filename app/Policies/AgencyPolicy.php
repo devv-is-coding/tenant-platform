@@ -32,6 +32,19 @@ use Illuminate\Auth\Access\Response;
 abstract class AgencyPolicy
 {
     /**
+     * The code a write refused while the agency is read-only is denied with,
+     * so the refusal is told apart from one for who the user is
+     * (SuspiciousActivityRecorder).
+     */
+    public const DENIED_READ_ONLY = 'agency_read_only';
+
+    /**
+     * The code a write refused for a feature the agency's plan lacks is
+     * denied with.
+     */
+    public const DENIED_NOT_IN_PLAN = 'feature_not_in_plan';
+
+    /**
      * Get the plan feature the policy's records belong to, or null when the
      * records are never plan-gated (an agency's settings, its team accounts).
      */
@@ -110,7 +123,7 @@ abstract class AgencyPolicy
         }
 
         if ($tenant->status->isReadOnly()) {
-            return Response::deny($tenant->status->readOnlyNotice());
+            return Response::deny($tenant->status->readOnlyNotice(), self::DENIED_READ_ONLY);
         }
 
         $feature = $this->featureFor($ability);
@@ -119,7 +132,7 @@ abstract class AgencyPolicy
             return Response::deny(__(':feature is available on :tier.', [
                 'feature' => $feature->label(),
                 'tier' => app(PlanFeatureMatrix::class)->minimumTierFor($feature)->label(),
-            ]));
+            ]), self::DENIED_NOT_IN_PLAN);
         }
 
         return null;

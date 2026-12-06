@@ -27,9 +27,10 @@ use Stripe\Exception\ApiErrorException;
 | answers to each listing's booking questions (CP-10, masked like the
 | customer's details), what was paid and refunded, and the balance. Staff
 | take cash or a bank transfer against it, never more than is owed, or make a
-| Stripe link for the guest to pay it by card (StripePayments), and mark by
-| hand that the guest checked in, was served or never came: how a booking
-| completes without QR check-in.
+| Stripe link for the guest to pay it by card, or have Stripe email them the
+| invoice (StripePayments, CP-13), and mark by hand that the guest checked in,
+| was served or never came: how a booking completes without QR check-in. A
+| booking paid through its Stripe invoice has Stripe's receipt to open (CP-13).
 |
 | Recording a payment needs Bookings; marking whether the guest came and
 | reading never do. PaymentService and FulfilmentService check every rule
@@ -53,6 +54,11 @@ new #[Title('Booking')] class extends Component {
      * The card payment link last made for the booking, shown to copy.
      */
     public string $payment_link = '';
+
+    /**
+     * Stripe's receipt for the booking's card payment, once asked for.
+     */
+    public string $receipt_url = '';
 
     /**
      * Mount the component on one of the agency's bookings.
@@ -136,6 +142,55 @@ new #[Title('Booking')] class extends Component {
     }
 
     /**
+     * Have Stripe email the guest the invoice for what is still owed (CP-13),
+     * the same invoice the card payment link opens.
+     */
+    public function emailInvoice(StripeGateway $stripe): void
+    {
+        $booking = $this->booking;
+        $this->authorize('sendPaymentLink', $booking);
+        $this->resetErrorBag();
+
+        try {
+            $sentTo = $stripe->emailBalanceInvoice($booking);
+        } catch (InvalidArgumentException) {
+            $this->addError('booking', __(':reference takes no card payment now: it is closed, or nothing is owed.', ['reference' => $booking->reference]));
+
+            return;
+        } catch (ApiErrorException $refused) {
+            report($refused);
+            Flux::toast(variant: 'danger', text: __('Stripe did not send the invoice. Try again in a moment, or send the payment link yourself.'));
+
+            return;
+        }
+
+        unset($this->booking);
+        Flux::toast(variant: 'success', text: __('Stripe emailed the invoice to :email.', ['email' => $sentTo]));
+    }
+
+    /**
+     * Fetch Stripe's receipt for the booking's card payment (CP-13) and show
+     * its link. Hidden like the rest of the money while the agency is Closed.
+     */
+    public function openReceipt(StripeGateway $stripe): void
+    {
+        $booking = $this->booking;
+        $this->authorize('view', $booking);
+        abort_if($this->agency->status->hidesCustomersAndMoney() || ! $this->hasCardReceipt, 404);
+
+        try {
+            $this->receipt_url = $stripe->receiptUrl($booking);
+        } catch (InvalidArgumentException|ApiErrorException $unavailable) {
+            report($unavailable);
+            Flux::toast(variant: 'danger', text: __('Stripe has no receipt to give for :reference right now. Try again in a moment.', ['reference' => $booking->reference]));
+
+            return;
+        }
+
+        Flux::modal('card-receipt')->show();
+    }
+
+    /**
      * Mark by hand that the guest checked in, was served, or never came.
      */
     public function markFulfilment(FulfilmentService $fulfilment, string $step): void
@@ -205,6 +260,19 @@ new #[Title('Booking')] class extends Component {
     {
         return $this->booking->approval_status->isActive() && $this->booking->balance()->minor > 0;
     }
+
+    /**
+     * Determine whether Stripe holds a receipt for the booking: a card
+     * payment was recorded for its Stripe invoice.
+     */
+    #[Computed]
+    public function hasCardReceipt(): bool
+    {
+        $invoiceId = $this->booking->stripe_invoice_id;
+
+        return $invoiceId !== null && collect($this->payments)
+            ->contains(fn (array $row): bool => $row['payment']->idempotency_key === PaymentService::stripeInvoiceKey($invoiceId));
+    }
 }; ?>
 
 <div class="flex flex-col gap-8">
@@ -226,7 +294,12 @@ new #[Title('Booking')] class extends Component {
                 @endcan
                 @can('sendPaymentLink', $this->booking)
                     <flux:button icon="credit-card" wire:click="makePaymentLink">{{ __('Card payment link') }}</flux:button>
+                    <flux:button icon="envelope" wire:click="emailInvoice" wire:confirm="{{ __('Have Stripe email the guest the invoice for what is still owed?') }}">{{ __('Email invoice') }}</flux:button>
                 @endcan
+            @endif
+
+            @if ($this->hasCardReceipt && ! $this->agency->status->hidesCustomersAndMoney())
+                <flux:button icon="document-text" wire:click="openReceipt">{{ __('Card receipt') }}</flux:button>
             @endif
 
             @if ($this->booking->approval_status === BookingApprovalStatus::Approved)
@@ -411,6 +484,27 @@ new #[Title('Booking')] class extends Component {
         </div>
     </flux:modal>
     @endcan
+
+    @if ($this->hasCardReceipt && ! $this->agency->status->hidesCustomersAndMoney())
+    <flux:modal name="card-receipt" class="md:w-[32rem]">
+        <div class="space-y-6">
+            <div>
+                <flux:heading size="lg">{{ __('Card receipt for :reference', ['reference' => $this->booking->reference]) }}</flux:heading>
+                <flux:text class="mt-2">{{ __('Stripe\'s receipt for the card payment, to print or send to the guest. It opens on Stripe in a new tab.') }}</flux:text>
+            </div>
+
+            <div class="flex justify-end gap-2">
+                <flux:modal.close>
+                    <flux:button variant="ghost">{{ __('Done') }}</flux:button>
+                </flux:modal.close>
+
+                @if ($receipt_url !== '')
+                    <flux:button variant="primary" icon="arrow-top-right-on-square" :href="$receipt_url" target="_blank" rel="noopener noreferrer">{{ __('Open the receipt') }}</flux:button>
+                @endif
+            </div>
+        </div>
+    </flux:modal>
+    @endif
 
     @can('recordPayment', $this->booking)
     <flux:modal name="record-payment" class="md:w-[28rem]">

@@ -26,6 +26,9 @@ use Livewire\WithPagination;
 | Every filter lives in the query string, so a filtered view can be linked to.
 | A value that does not parse, such as a hand-edited date, is ignored rather
 | than refused.
+|
+| Suspicious activity (CP-12: failed sign-ins, lockouts, refused access) is
+| marked, and can be shown on its own.
 */
 new #[Title('Audit log')] class extends Component {
     use WithPagination;
@@ -39,7 +42,7 @@ new #[Title('Audit log')] class extends Component {
      * Filter properties that narrow the log, so changing one returns to the
      * first page.
      */
-    private const FILTERS = ['search', 'actor', 'action', 'from', 'to'];
+    private const FILTERS = ['search', 'actor', 'action', 'from', 'to', 'suspicious'];
 
     /**
      * Free text matched against the description, the actor and the IP
@@ -72,6 +75,12 @@ new #[Title('Audit log')] class extends Component {
      */
     #[Url(except: '')]
     public string $to = '';
+
+    /**
+     * Whether to show only the suspicious actions (AuditAction::suspicious()).
+     */
+    #[Url(except: false)]
+    public bool $suspicious = false;
 
     /**
      * Mount the component.
@@ -140,6 +149,7 @@ new #[Title('Audit log')] class extends Component {
             ->when($this->actor === self::SYSTEM_ACTOR, fn (Builder $query) => $query->whereNull('actor_id'))
             ->when(ctype_digit($this->actor), fn (Builder $query) => $query->where('actor_id', (int) $this->actor))
             ->when(AuditAction::tryFrom($this->action), fn (Builder $query, AuditAction $action) => $query->where('action', $action))
+            ->when($this->suspicious, fn (Builder $query) => $query->whereIn('action', AuditAction::suspicious()))
             ->when($from, fn (Builder $query, string $from) => $query->whereDate('created_at', '>=', $from))
             ->when($to, fn (Builder $query, string $to) => $query->whereDate('created_at', '<=', $to))
             ->latest('created_at')
@@ -191,7 +201,7 @@ new #[Title('Audit log')] class extends Component {
     #[Computed]
     public function isFiltered(): bool
     {
-        return collect(self::FILTERS)->contains(fn (string $filter): bool => $this->{$filter} !== '');
+        return collect(self::FILTERS)->contains(fn (string $filter): bool => ! in_array($this->{$filter}, ['', false], true));
     }
 
     /**
@@ -244,11 +254,13 @@ new #[Title('Audit log')] class extends Component {
         </div>
     </div>
 
-    @if ($this->isFiltered)
-        <div>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <flux:switch wire:model.live="suspicious" :label="__('Suspicious activity only: failed sign-ins and refused access')" align="left" />
+
+        @if ($this->isFiltered)
             <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="clearFilters">{{ __('Clear filters') }}</flux:button>
-        </div>
-    @endif
+        @endif
+    </div>
 
     <flux:table :paginate="$this->events">
         <flux:table.columns>
@@ -272,6 +284,10 @@ new #[Title('Audit log')] class extends Component {
                             {{-- Lifecycle notices are the platform's, written into this log. --}}
                             @if ($event->action->domain() === 'tenant')
                                 <flux:badge size="sm" color="sky" inset="top bottom">{{ __('Platform') }}</flux:badge>
+                            @endif
+
+                            @if ($event->action->isSuspicious())
+                                <flux:badge size="sm" color="red" inset="top bottom" data-test="suspicious">{{ __('Suspicious') }}</flux:badge>
                             @endif
                         </span>
 

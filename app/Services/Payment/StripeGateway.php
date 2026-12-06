@@ -4,6 +4,7 @@ namespace App\Services\Payment;
 
 use App\Concerns\RecordsAuditEvents;
 use App\Enums\AuditAction;
+use App\Events\InvoiceSent;
 use App\Events\PaymentLinkGenerated;
 use App\Models\Booking;
 use App\Models\Payment;
@@ -132,6 +133,90 @@ class StripeGateway
         PaymentLinkGenerated::dispatch($booking, $balance);
 
         return $url;
+    }
+
+    /**
+     * Have Stripe email the guest the invoice for what the booking still owes
+     * (CP-13, capstone `send_stripe_invoice`), to the address the booking was
+     * made with. The invoice is the payment link's own: made, or reused when
+     * still right, by balanceInvoiceUrl().
+     *
+     * Not idempotency-keyed, unlike Stripe's money calls: sending again is
+     * how staff resend it, and an email moves no money.
+     *
+     * @return string the address Stripe emailed
+     *
+     * @throws InvalidArgumentException when nothing is owed, or the booking no longer takes payments
+     * @throws LogicException inside a database transaction
+     * @throws ApiErrorException when Stripe refuses
+     */
+    public function emailBalanceInvoice(Booking $booking): string
+    {
+        $this->balanceInvoiceUrl($booking);
+
+        $invoiceId = $booking->stripe_invoice_id ?? throw new LogicException("{$booking->reference} has no invoice to send.");
+
+        $this->stripe()->invoices->sendInvoice($invoiceId);
+
+        $this->recordAuditEvent(AuditAction::PaymentInvoiceEmailed, $booking, __('Invoice for the :balance balance of :reference emailed to the guest.', [
+            'balance' => $booking->balance()->format(),
+            'reference' => $booking->reference,
+        ]), context: ['stripe_invoice_id' => $invoiceId, 'email' => $booking->customer_email]);
+
+        InvoiceSent::dispatch($booking, $booking->customer_email);
+
+        return $booking->customer_email;
+    }
+
+    /**
+     * Get Stripe's receipt for the card payment that settled the booking's
+     * invoice (CP-13, capstone `get_receipt_url`): the invoice's PDF, or its
+     * page when Stripe has no PDF.
+     *
+     * @throws InvalidArgumentException when the booking has no invoice Stripe says was paid
+     * @throws LogicException inside a database transaction
+     * @throws ApiErrorException when Stripe refuses
+     */
+    public function receiptUrl(Booking $booking): string
+    {
+        if ($booking->stripe_invoice_id === null) {
+            throw new InvalidArgumentException("{$booking->reference} was never sent a Stripe invoice.");
+        }
+
+        $invoice = $this->retrieveInvoice($booking->stripe_invoice_id);
+
+        if ($invoice['status'] !== 'paid') {
+            throw new InvalidArgumentException("{$booking->reference}'s Stripe invoice is {$invoice['status']}, not paid.");
+        }
+
+        return $invoice['invoice_pdf'] ?? $invoice['hosted_invoice_url'] ?? throw new InvalidArgumentException("Stripe has no receipt for {$booking->reference}.");
+    }
+
+    /**
+     * Ask Stripe how one of the agency's invoices stands: whether and when it
+     * was paid, how much, and where its pages are.
+     *
+     * @return array{id: string, status: string, amount_paid: int, currency: string, paid_at: int|null, invoice_pdf: string|null, hosted_invoice_url: string|null}
+     *
+     * @throws LogicException inside a database transaction
+     * @throws ApiErrorException when Stripe refuses
+     */
+    public function retrieveInvoice(string $invoiceId): array
+    {
+        $this->ensureNoOpenTransaction();
+
+        $invoice = $this->stripe()->invoices->retrieve($invoiceId);
+        $paidAt = $invoice->status_transitions->paid_at ?? null;
+
+        return [
+            'id' => $invoice->id,
+            'status' => (string) $invoice->status,
+            'amount_paid' => $invoice->amount_paid,
+            'currency' => $invoice->currency,
+            'paid_at' => is_int($paidAt) ? $paidAt : null,
+            'invoice_pdf' => $invoice->invoice_pdf,
+            'hosted_invoice_url' => $invoice->hosted_invoice_url,
+        ];
     }
 
     /**
