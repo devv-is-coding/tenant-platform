@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\PlanFeature;
 use App\Enums\Role;
 use App\Enums\TenantStatus;
 use App\Models\Tenant;
@@ -166,6 +167,18 @@ class TenantPolicy
     public function manageBilling(User $user, Tenant $tenant): bool
     {
         return $this->viewBilling($user, $tenant);
+    }
+
+    /**
+     * Determine whether the user can see the agency's income and how full its
+     * stock is (CP-15): its admins, when its plan includes analytics. In any
+     * status: a closed agency's money stays hidden on the page.
+     */
+    public function viewAgencyAnalytics(User $user, Tenant $tenant): bool
+    {
+        return $this->isStaffOf($user, $tenant)
+            && $user->role === Role::Admin
+            && $tenant->hasFeature(PlanFeature::Analytics);
     }
 
     /**

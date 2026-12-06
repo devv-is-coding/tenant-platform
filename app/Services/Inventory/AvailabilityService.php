@@ -164,6 +164,55 @@ class AvailabilityService
         }
     }
 
+    /**
+     * Get how much of the option's stock bookings hold (CP-15): for a
+     * per-night option, the room-nights held and offered over the nights
+     * given; for a fixed-capacity one, the units held and offered on its
+     * departure, or every batch and held unit without one, as availableFor()
+     * counts them. Null for an Unlimited option, which has no stock to fill.
+     *
+     * @return array{held: int, capacity: int}|null
+     *
+     * @throws InvalidArgumentException for a range with no nights
+     */
+    public function usageOf(Option $option, DateRange $nights): ?array
+    {
+        return match ($option->availability_mode) {
+            AvailabilityMode::Unlimited => null,
+            AvailabilityMode::Nightly => $this->usageOverNights($option, $nights),
+            AvailabilityMode::Capacity => $this->usageOnDeparture($option),
+        };
+    }
+
+    /**
+     * @return array{held: int, capacity: int}
+     */
+    private function usageOverNights(Option $option, DateRange $nights): array
+    {
+        $breakdown = $this->calculatorFor($option, $nights)->breakdown($nights);
+
+        return [
+            'held' => array_sum(array_column($breakdown, 'held')),
+            'capacity' => array_sum(array_column($breakdown, 'capacity')),
+        ];
+    }
+
+    /**
+     * @return array{held: int, capacity: int}
+     */
+    private function usageOnDeparture(Option $option): array
+    {
+        $departure = $this->tourDepartureOf($option);
+
+        if ($departure === null) {
+            return ['held' => $this->heldUnits($option)->count(), 'capacity' => $this->capacityOf($option)];
+        }
+
+        $calculator = $this->calculatorFor($option, DateRange::of($departure, $departure->addDay()));
+
+        return ['held' => $calculator->heldOn($departure), 'capacity' => $calculator->capacityOn($departure)];
+    }
+
     private function availableForStay(Option $option, DateRange $stay): int
     {
         return $this->calculatorFor($option, $stay)->availableFor($stay);

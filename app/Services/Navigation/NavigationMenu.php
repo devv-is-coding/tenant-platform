@@ -96,7 +96,8 @@ class NavigationMenu
     /**
      * Get the sections for a staff member on their agency's own domain: the
      * dashboard; for its Managers and Admin an Approvals menu with the
-     * decisions waiting on them and a Money menu with its payments; and for
+     * decisions waiting on them and a Money menu with its payments (and, for
+     * the Admin on a plan with analytics, its income and usage); and for
      * its Admin an Agency menu with how the agency runs
      * (team, settings, app branding) and its records with the platform
      * (plan and billing, audit log, restore requests).
@@ -212,13 +213,15 @@ class NavigationMenu
     }
 
     /**
-     * Get the agency's money views (CP-11): every payment, for its Managers
-     * and its Admin.
+     * Get the agency's money views: every payment, for its Managers and its
+     * Admin (CP-11); income and how full its stock is, for its Admin when the
+     * plan includes analytics (CP-15).
      *
      * @return list<NavLink>
      */
     private function moneyLinks(User $user): array
     {
+        $tenant = tenant();
         $links = [];
 
         if ($user->can('viewAny', Payment::class)) {
@@ -228,6 +231,16 @@ class NavigationMenu
                 route('tenant.payments'),
                 'banknotes',
                 'tenant.payments',
+            );
+        }
+
+        if ($tenant instanceof Tenant && $user->can('viewAgencyAnalytics', $tenant)) {
+            $links[] = $this->link(
+                __('Income & usage'),
+                __('Money in by day, week, month or year, and how full each option is.'),
+                route('tenant.analytics'),
+                'chart-bar',
+                'tenant.analytics',
             );
         }
 
