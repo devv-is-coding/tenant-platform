@@ -15,19 +15,20 @@ class ListingReadiness
 {
     /**
      * Get each requirement and whether the listing meets it, in the order
-     * the page lists them.
+     * the page lists them. The key names the part of the listing that meets
+     * it (`options`, `gallery` or `itinerary`), so the page can link there.
      *
-     * @return list<array{label: string, met: bool}>
+     * @return list<array{key: string, label: string, met: bool}>
      */
     public function checksFor(Item $item): array
     {
         $checks = [
-            ['label' => __('At least one option on sale'), 'met' => $item->options()->where('is_active', true)->exists()],
-            ['label' => __('A featured image'), 'met' => $item->featuredMedia()->exists()],
+            ['key' => 'options', 'label' => __('At least one option on sale'), 'met' => $item->options()->where('is_active', true)->exists()],
+            ['key' => 'gallery', 'label' => __('A featured image'), 'met' => $item->featuredMedia()->exists()],
         ];
 
         if ($item->item_type->allowsItinerary()) {
-            $checks[] = ['label' => __('At least one stop on the route'), 'met' => $item->itineraryStops()->exists()];
+            $checks[] = ['key' => 'itinerary', 'label' => __('At least one stop on the route'), 'met' => $item->itineraryStops()->exists()];
         }
 
         return $checks;

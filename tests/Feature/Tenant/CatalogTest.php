@@ -147,7 +147,8 @@ test('a listing whose edited details are invalid is not sent, and the error show
     listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
         ->set('name', '')
         ->call('submit')
-        ->assertHasErrors('name');
+        ->assertHasErrors('name')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['dataset']['variant'] === 'danger' && $params['slots']['text'] === 'Not sent. Fix the details marked in red first.');
 
     expect($tour->fresh()?->only(['name', 'item_status']))->toBe(['name' => 'Hokkaido Winter Tour', 'item_status' => ItemStatus::Draft]);
 });
@@ -176,13 +177,14 @@ test('an empty listing lists what it still needs, and is not sent', function () 
 
     $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
         ->assertSeeInOrder(['Ready to send?', 'At least one option on sale', 'A featured image', 'At least one stop on the route'])
+        ->assertSeeHtmlInOrder(['href="#listing-options"', 'href="#listing-gallery"', 'href="#listing-itinerary"', 'Finish the items above to send it.'])
         ->call('submit');
 
     expect($page->errors()->first('readiness'))->toBe('Finish the listing before sending it: at least one option on sale, a featured image, at least one stop on the route.')
         ->and($tour->fresh()?->item_status)->toBe(ItemStatus::Draft);
 });
 
-test('a listing a manager sent back repeats the reason beside sending, with who sent it back and when', function () {
+test('a listing a manager sent back shows the reason once, above sending, with who sent it back and when', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $manager = User::factory()->role(Role::Manager)->for($tenant)->create(['first_name' => 'Rosa', 'middle_name' => null, 'last_name' => 'Villanueva']);
     $tour = withinTenant($tenant, function () use ($manager): Item {
@@ -192,8 +194,25 @@ test('a listing a manager sent back repeats the reason beside sending, with who 
         return $tour;
     });
 
-    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
-        ->assertSeeInOrder(['Ready to send?', 'Rosa Villanueva sent it back on Dec 3, 2026', 'Add the pickup time.']);
+    $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->assertSeeInOrder(['Rosa Villanueva sent it back on Dec 3, 2026', 'Add the pickup time.', 'Ready to send?']);
+
+    expect(substr_count($page->html(), 'Add the pickup time.'))->toBe(1);
+});
+
+test('edited details are flagged as unsaved until they are saved', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => draftTour());
+
+    $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id]);
+    $whenOpened = $page->instance()->hasUnsavedDetails;
+
+    $page->set('meeting_point', 'NAIA Terminal 3');
+    $whenEdited = $page->instance()->hasUnsavedDetails;
+
+    $page->call('save')->assertHasNoErrors();
+
+    expect([$whenOpened, $whenEdited, $page->instance()->hasUnsavedDetails])->toBe([false, true, false]);
 });
 
 test('a stop outside the tour\'s dates is refused, under the stop form\'s own field', function () {
@@ -341,13 +360,13 @@ test('a removal is only for the listing\'s own stops, questions and files', func
     expect($elsewhere->fresh()?->trashed())->toBeFalse();
 });
 
-test('a listing waiting for approval cannot be changed from its page', function () {
+test('a listing waiting for approval cannot be changed from its page, and tells the manager it waits for them', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
-    $pending = withinTenant($tenant, fn (): Item => Item::factory()->pending()->create(['name' => 'Before']));
+    $pending = withinTenant($tenant, fn (): Item => Item::factory()->pending()->create(['name' => 'Before', 'submitted_at' => '2026-12-04 10:00:00']));
     withinTenant($tenant, fn () => TourProfile::factory()->for($pending)->create());
 
     listingPage($tenant, User::factory()->role(Role::Manager)->for($tenant)->create(), ['listing' => $pending->id])
-        ->assertSee('Waiting for a manager\'s decision')
+        ->assertSeeInOrder(['Waiting for your decision', 'Sent on Dec 4, 2026.'])
         ->assertDontSee('Save details')
         ->set('name', 'After')
         ->call('save')
@@ -405,12 +424,27 @@ test('staff delete a published listing from its page: it leaves the catalog, and
     });
 
     listingPage($tenant, $staff, ['listing' => $tour->id])
-        ->assertSee('Delete')
+        ->assertSee(['Delete listing', 'It is on sale in the app now.'])
+        ->set('delete_reason', 'The season has ended.')
         ->call('deleteListing')
         ->assertRedirect(route('tenant.catalog'));
 
     $deleted = Item::withTrashed()->findOrFail($tour->id);
+    $audit = AuditEvent::query()->where('action', AuditAction::ItemDeleted)->sole();
 
-    expect([$deleted->trashed(), $deleted->deleted_by, AuditEvent::query()->where('action', AuditAction::ItemDeleted)->sole()->actor_id])
-        ->toBe([true, $staff->id, $staff->id]);
+    expect([$deleted->trashed(), $deleted->deleted_by, $audit->actor_id, $audit->description])
+        ->toBe([true, $staff->id, $staff->id, 'The season has ended.']);
+});
+
+test('a listing is not deleted without a reason', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => draftTour());
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->set('delete_reason', ' ')
+        ->call('deleteListing')
+        ->assertHasErrors(['delete_reason' => 'Say why this is being deleted. The reason is kept in the audit log.'])
+        ->assertNoRedirect();
+
+    expect($tour->fresh()?->trashed())->toBeFalse();
 });
