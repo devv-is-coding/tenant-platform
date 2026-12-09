@@ -24,6 +24,7 @@ use App\Models\User;
 use App\Services\Booking\BookingDraft;
 use App\Services\Booking\BookingDraftLine;
 use App\Services\Booking\BookingService;
+use App\Services\Firebase\FirebaseAccounts;
 use App\Services\Payment\PaymentService;
 use App\ValueObjects\DateRange;
 use App\ValueObjects\Money;
@@ -43,6 +44,7 @@ use Stripe\StripeClient;
 use Stripe\StripeObject;
 use Stripe\Util\RequestOptions;
 use Stripe\Util\Util;
+use Tests\Support\FakeFirebaseAccounts;
 use Tests\TestCase;
 
 use function Pest\Laravel\actingAs;
@@ -300,6 +302,19 @@ function asCustomer(Tenant $tenant, ?User $customer = null): User
 
     return $customer;
 }
+
+/**
+ * Swap Firebase Authentication for an in-memory project the test controls.
+ */
+function fakeFirebase(): FakeFirebaseAccounts
+{
+    $firebase = new FakeFirebaseAccounts;
+
+    app()->instance(FirebaseAccounts::class, $firebase);
+
+    return $firebase;
+}
+
 /**
  * A seat on a published tour departing 1 December 2026 and back on the 12th,
  * with the given stock, at 499.00. Call inside the agency.

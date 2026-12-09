@@ -24,6 +24,8 @@ use App\Models\SubscriptionPayment;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Firebase\FirebaseAccounts;
+use App\Services\Firebase\KreaitFirebaseAccounts;
 use App\Services\Plans\PlanFeatureMatrix;
 use App\Services\Storage\ImageKitAdapter;
 use Carbon\CarbonImmutable;
@@ -43,6 +45,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Kreait\Firebase\Contract\Auth as FirebaseAuth;
 use Laravel\Cashier\Cashier;
 use Laravel\Passkeys\Passkeys;
 use Laravel\Sanctum\Sanctum;
@@ -64,6 +67,12 @@ class AppServiceProvider extends ServiceProvider
         // own webhook replaces it (routes/api.php); nothing here uses
         // Cashier's subscriptions, so its payment page is not needed either.
         Cashier::ignoreRoutes();
+
+        // Every Firebase call goes through this gateway; the SDK is built on
+        // first use, so an environment with no credentials still boots.
+        $this->app->singleton(FirebaseAccounts::class, fn (Application $app): FirebaseAccounts => new KreaitFirebaseAccounts(
+            fn (): FirebaseAuth => $app->make(FirebaseAuth::class),
+        ));
     }
 
     /**
