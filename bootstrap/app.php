@@ -1,6 +1,8 @@
 <?php
 
 use App\Exceptions\ApiException;
+use App\Exceptions\FirebaseUnavailableException;
+use App\Exceptions\InvalidFirebaseTokenException;
 use App\Http\Middleware\EnsureCustomerOfThisAgency;
 use App\Http\Middleware\EnsureTenantHasFeature;
 use App\Http\Middleware\InitializeTenancyUnlessCentral;
@@ -108,6 +110,17 @@ return Application::configure(basePath: dirname(__DIR__))
         // stable code (ApiException); validation keeps Laravel's 422 body.
         $exceptions->render(fn (AuthenticationException $exception, Request $request) => $request->is('api/*')
             ? ApiException::respond(401, 'unauthenticated', __('Sign in first.'))
+            : null);
+
+        // A token that does not verify is the caller's mistake, not the app's.
+        $exceptions->dontReport(InvalidFirebaseTokenException::class);
+
+        $exceptions->render(fn (InvalidFirebaseTokenException $exception, Request $request) => $request->is('api/*')
+            ? ApiException::respond(401, 'invalid_firebase_token', __('The sign-in token is invalid or has expired. Sign in again.'))
+            : null);
+
+        $exceptions->render(fn (FirebaseUnavailableException $exception, Request $request) => $request->is('api/*')
+            ? ApiException::respond(503, 'firebase_unavailable', __('Signing in is unavailable just now. Try again shortly.'))
             : null);
 
         $exceptions->render(function (HttpExceptionInterface $refusal, Request $request) {

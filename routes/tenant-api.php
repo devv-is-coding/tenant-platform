@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\AuthController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -17,6 +18,14 @@ use Illuminate\Support\Facades\Route;
 | agency, the customer's agency and this agency must all agree.
 |
 */
+
+// Signing up and in: no token yet, so throttled by IP.
+Route::middleware('throttle:api-auth')->prefix('auth')->name('auth.')->controller(AuthController::class)->group(function () {
+    Route::post('register', 'register')->name('register');
+    Route::post('login', 'login')->name('login');
+    Route::post('firebase', 'firebase')->name('firebase');
+    Route::post('google', 'google')->name('google');
+});
 
 Route::middleware(['auth:sanctum', 'customer', 'throttle:api'])->group(function () {
     //

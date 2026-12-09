@@ -2,6 +2,7 @@
 
 namespace App\Actions\Customers;
 
+use App\Concerns\PicksFreeUsernames;
 use App\Concerns\ProfileValidationRules;
 use App\Enums\AuditAction;
 use App\Enums\Role;
@@ -27,7 +28,7 @@ use Illuminate\Validation\ValidationException;
  */
 class RegisterWalkInGuestAction
 {
-    use ProfileValidationRules;
+    use PicksFreeUsernames, ProfileValidationRules;
 
     public function __construct(private AuditRecorder $auditRecorder) {}
 
@@ -91,21 +92,5 @@ class RegisterWalkInGuestAction
         return [
             'email.unique' => __('This email already has an account. If they are your customer, find them instead; a customer of another agency must move to yours first.'),
         ];
-    }
-
-    /**
-     * The email's local part as a username, with a number added until no
-     * account has it.
-     */
-    private function freeUsername(string $email): string
-    {
-        $base = Str::of($email)->before('@')->replaceMatches('/[^A-Za-z0-9_-]/', '')->limit(40, '')->toString() ?: 'guest';
-        $username = $base;
-
-        for ($suffix = 2; User::withTrashed()->where('username', $username)->exists(); $suffix++) {
-            $username = $base.$suffix;
-        }
-
-        return $username;
     }
 }

@@ -25,6 +25,7 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
  * @property int $id
  * @property string $username
  * @property string $email
+ * @property string|null $firebase_uid
  * @property string $first_name
  * @property string|null $middle_name
  * @property string $last_name
@@ -48,6 +49,7 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
 #[Fillable([
     'username',
     'email',
+    'firebase_uid',
     'password',
     'first_name',
     'middle_name',
