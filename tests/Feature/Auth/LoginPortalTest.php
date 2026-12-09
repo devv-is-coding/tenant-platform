@@ -44,7 +44,7 @@ test('the super admin login refuses other roles', function (Role $role) {
     'customer' => Role::Customer,
 ]);
 
-test('the customer login refuses other roles', function (Role $role) {
+test('the platform\'s own login is the super admin\'s: customers have no web portal', function (Role $role) {
     $user = User::factory()->role($role)->create();
 
     post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
@@ -52,11 +52,15 @@ test('the customer login refuses other roles', function (Role $role) {
 
     assertGuest();
 })->with([
-    'super admin' => Role::SuperAdmin,
+    'customer' => Role::Customer,
     'admin' => Role::Admin,
     'manager' => Role::Manager,
     'staff' => Role::Staff,
 ]);
+
+test('the platform\'s login page leads to the super admin\'s', function () {
+    get(route('login'))->assertRedirect(route('admin.login'));
+});
 
 test('passkey sign-in follows the same portal and active rules as a password', function (string $route, Closure $makeUser, bool $allowed) {
     $request = Request::create(route($route), 'POST');
@@ -67,10 +71,9 @@ test('passkey sign-in follows the same portal and active rules as a password', f
 
     expect($allowsLogin)->toBe($allowed);
 })->with([
-    'customer on the customer route' => ['passkey.login', fn () => User::factory()->create(), true],
-    'inactive customer on the customer route' => ['passkey.login', fn () => User::factory()->inactive()->create(), false],
-    'staff on the customer route' => ['passkey.login', fn () => User::factory()->role(Role::Staff)->create(), false],
-    'super admin on the customer route' => ['passkey.login', fn () => User::factory()->superAdmin()->create(), false],
+    'customer on the platform route' => ['passkey.login', fn () => User::factory()->create(), false],
+    'staff on the platform route' => ['passkey.login', fn () => User::factory()->role(Role::Staff)->create(), false],
+    'super admin on the platform route' => ['passkey.login', fn () => User::factory()->superAdmin()->create(), true],
     'super admin on the admin route' => ['admin.passkey.login', fn () => User::factory()->superAdmin()->create(), true],
     'inactive super admin on the admin route' => ['admin.passkey.login', fn () => User::factory()->superAdmin()->inactive()->create(), false],
     'customer on the admin route' => ['admin.passkey.login', fn () => User::factory()->create(), false],

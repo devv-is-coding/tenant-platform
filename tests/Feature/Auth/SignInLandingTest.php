@@ -9,13 +9,14 @@ use Laravel\Passkeys\Contracts\PasskeyLoginResponse;
 use Stancl\Tenancy\Events\TenantCreated;
 
 use function Pest\Laravel\assertAuthenticatedAs;
+use function Pest\Laravel\assertGuest;
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
 
 /*
  * Where each way of signing in lands. A super admin goes straight to the admin
- * dashboard, with no hop through the customer /dashboard; a page asked for
- * before signing in still wins.
+ * dashboard; a page asked for before signing in still wins. Customers have no
+ * web sign-in at all (CU-1).
  */
 
 /**
@@ -47,15 +48,13 @@ test('a super admin signing in with a passkey lands on the admin dashboard', fun
     expect(passkeyLandingFor(User::factory()->superAdmin()->create()))->toBe(route('admin.dashboard'));
 });
 
-test('a customer signing in with a passkey still lands on the customer dashboard', function () {
-    expect(passkeyLandingFor(User::factory()->create()))->toBe(url((string) config('passkeys.redirect')));
-});
-
-test('a customer signing in with a password still lands on the customer dashboard', function () {
+test('a customer cannot sign in on the platform\'s domain', function () {
     $customer = User::factory()->create();
 
     post(route('login.store'), ['email' => $customer->email, 'password' => 'password'])
-        ->assertRedirect(route('dashboard', absolute: false));
+        ->assertSessionHasErrors('email');
+
+    assertGuest();
 });
 
 test('a super admin who opened a deep link first is returned to it after signing in', function () {

@@ -9,14 +9,12 @@ use function Pest\Laravel\assertGuest;
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
 
-test('login screen can be rendered', function () {
-    $response = get(route('login'));
-
-    $response->assertOk();
+test('the platform\'s login screen leads to the super admin\'s', function () {
+    get(route('login'))->assertRedirect(route('admin.login'));
 });
 
 test('users can authenticate using the login screen', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->superAdmin()->create();
 
     $response = post(route('login.store'), [
         'email' => $user->email,
@@ -25,7 +23,7 @@ test('users can authenticate using the login screen', function () {
 
     $response
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('dashboard', absolute: false));
+        ->assertRedirect(route('admin.dashboard'));
 
     assertAuthenticated();
 });
@@ -51,7 +49,7 @@ test('users with two factor enabled are redirected to two factor challenge', fun
         'confirmPassword' => true,
     ]);
 
-    $user = User::factory()->withTwoFactor()->create();
+    $user = User::factory()->superAdmin()->withTwoFactor()->create();
 
     $response = post(route('login.store'), [
         'email' => $user->email,

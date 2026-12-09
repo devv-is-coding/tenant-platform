@@ -29,8 +29,7 @@ Route::domain((string) parse_url((string) config('app.url'), PHP_URL_HOST))->gro
             ->middleware('throttle:'.config('fortify.limiters.login'))
             ->name('admin.login.store');
 
-        // A separate passkey endpoint so LoginPortal can tell an admin passkey
-        // sign-in from a customer one; Fortify's passkey.login serves customers.
+        // The super admin's own passkey endpoint, beside the admin login form.
         Route::post('admin/passkeys/login', [PasskeyLoginController::class, 'store'])
             ->middleware('throttle:'.config('fortify.limiters.passkeys'))
             ->name('admin.passkey.login');
@@ -69,12 +68,6 @@ Route::domain((string) parse_url((string) config('app.url'), PHP_URL_HOST))->gro
 
             Route::livewire('audit', 'pages::admin.audit.index')->name('audit.index');
         });
-
-    Route::middleware(['auth', 'verified'])->group(function () {
-        Route::view('dashboard', 'dashboard')
-            ->middleware(RedirectSuperAdminsToAdminDashboard::class)
-            ->name('dashboard');
-    });
 
     require __DIR__.'/settings.php';
 });

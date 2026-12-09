@@ -339,10 +339,10 @@ class NavigationMenu
      */
     private function platformSections(User $user): array
     {
+        // Only the super admin signs in on the platform's domain; customers use
+        // their agency's app, and staff their agency's own address.
         if (! $user->isSuperAdmin()) {
-            return [
-                $this->section(__('Dashboard'), 'home', route('dashboard'), 'dashboard'),
-            ];
+            return [];
         }
 
         // Every daily destination sits on the top bar (UI-4): agencies, billing,

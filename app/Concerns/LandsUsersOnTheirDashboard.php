@@ -8,11 +8,10 @@ use Illuminate\Http\Request;
 /**
  * Where a sign-in lands when no page was asked for first.
  *
- * Every sign-in path otherwise lands on the customer `/dashboard`, which a
- * super admin then had to be bounced from. Sending a super admin to the admin
- * dashboard, and an agency's staff to their agency's dashboard, removes the
- * hop for password, two-factor and passkey sign-in alike. A page asked for
- * before signing in still wins, through intended().
+ * A sign-in on an agency's address lands on that agency's dashboard; on the
+ * platform's own address only a super admin signs in, and lands on the admin
+ * dashboard. This holds for password, two-factor and passkey sign-in alike.
+ * A page asked for before signing in still wins, through intended().
  */
 trait LandsUsersOnTheirDashboard
 {

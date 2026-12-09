@@ -3,7 +3,7 @@
 @php
     $homeRoute = auth()->check() && ! tenancy()->initialized && auth()->user()->isSuperAdmin()
         ? 'admin.dashboard'
-        : (tenancy()->initialized ? 'tenant.dashboard' : (auth()->check() ? 'dashboard' : 'home'));
+        : (tenancy()->initialized ? 'tenant.dashboard' : 'home');
 
     // The security band's caption: whose document this page is.
     $band = match (true) {

@@ -63,8 +63,8 @@ test('the active page is marked for assistive technology, not only visually', fu
  * horizontal row, its skip link, and the target that link points at.
  */
 test('pages render on the navbar shell', function () {
-    actingAs(User::factory()->role(Role::Customer)->create())
-        ->get(route('dashboard'))
+    actingAs(User::factory()->superAdmin()->create())
+        ->get(route('admin.dashboard'))
         ->assertOk()
         ->assertSee('data-flux-navbar', escape: false)
         ->assertSee('id="main-content"', escape: false)

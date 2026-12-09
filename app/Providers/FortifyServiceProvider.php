@@ -80,9 +80,11 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureViews(): void
     {
+        // Customers sign in in their agency's app, so the platform's own /login
+        // is only a way to the super admin's.
         Fortify::loginView(fn () => tenancy()->initialized
             ? view('pages::auth.tenant-login')
-            : view('pages::auth.login'));
+            : redirect()->route('admin.login'));
         Fortify::verifyEmailView(fn () => view('pages::auth.verify-email'));
         Fortify::twoFactorChallengeView(fn () => view('pages::auth.two-factor-challenge'));
         Fortify::confirmPasswordView(fn () => view('pages::auth.confirm-password'));

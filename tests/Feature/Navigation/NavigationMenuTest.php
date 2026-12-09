@@ -85,15 +85,13 @@ test('super admins get the dashboard, audit log, agency directory, onboarding, r
         ->toContain(route('admin.restore-requests.index'))
         ->toContain(route('admin.plan-requests.index'))
         ->toContain(route('admin.plans.index'))
-        ->toContain(route('admin.invoices.overdue'))
-        ->not->toContain(route('dashboard'));
+        ->toContain(route('admin.invoices.overdue'));
 });
 
-test('every other central role gets the dashboard and never the console', function (Role $role) {
+test('every other central role never gets the console', function (Role $role) {
     $sections = navigationFor(User::factory()->role($role)->create());
 
     expect(navigationHrefs($sections))
-        ->toContain(route('dashboard'))
         ->not->toContain(route('admin.dashboard'))
         ->not->toContain(route('admin.audit.index'))
         ->not->toContain(route('admin.tenants.index'))
@@ -260,15 +258,14 @@ test('guests get no authenticated links', function () {
 
     expect(navigationHrefs($sections))
         ->toContain(route('home'))
-        ->not->toContain(route('dashboard'))
         ->not->toContain(route('admin.dashboard'))
         ->not->toContain(route('profile.edit'));
 });
 
 test('a section is marked current when its own route is active', function () {
-    get(route('dashboard'));
+    get(route('admin.dashboard'));
 
-    $sections = navigationFor(User::factory()->role(Role::Customer)->create());
+    $sections = navigationFor(User::factory()->superAdmin()->create());
 
     expect($sections[0]['current'])->toBeTrue();
 });
