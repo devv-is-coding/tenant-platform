@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\MeController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -25,8 +26,16 @@ Route::middleware('throttle:api-auth')->prefix('auth')->name('auth.')->controlle
     Route::post('login', 'login')->name('login');
     Route::post('firebase', 'firebase')->name('firebase');
     Route::post('google', 'google')->name('google');
+    Route::post('forgot-password', 'forgotPassword')->name('forgot-password');
 });
 
 Route::middleware(['auth:sanctum', 'customer', 'throttle:api'])->group(function () {
-    //
+    Route::controller(MeController::class)->group(function () {
+        Route::get('me', 'show')->name('me.show');
+        Route::patch('me', 'update')->name('me.update');
+        Route::delete('me', 'destroy')->name('me.destroy');
+        Route::put('me/password', 'updatePassword')->name('me.password');
+        Route::post('me/email/verification-notification', 'sendVerificationEmail')->name('me.verification-notification');
+        Route::post('auth/logout', 'logout')->name('auth.logout');
+    });
 });

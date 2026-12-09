@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Customers\CustomerAccountSync;
 use App\Enums\AuditAction;
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\RegisterRequest;
 use App\Http\Resources\V1\MeResource;
@@ -57,6 +58,30 @@ class AuthController extends Controller
         $input = $request->validate($this->tokenRules());
 
         return $this->signedIn($this->accounts->fromFirebase($firebase->signInWithGoogleIdToken($input['id_token'])), $input['device_name'], 'google');
+    }
+
+    /**
+     * Have Firebase send its password reset email. The answer is the same
+     * whether or not an account has the email. A customer of this agency
+     * with no Firebase user yet, such as a walk-in guest, gets one first.
+     */
+    public function forgotPassword(Request $request, FirebaseAccounts $firebase): JsonResponse
+    {
+        $input = $request->validate(['email' => ['required', 'string', 'email']]);
+
+        $customer = User::query()
+            ->where('email', $input['email'])
+            ->where('role', Role::Customer)
+            ->where('tenant_id', tenant()?->getTenantKey())
+            ->first();
+
+        if ($customer !== null) {
+            $this->accounts->ensureFirebaseUser($customer);
+        }
+
+        $firebase->sendPasswordReset($input['email']);
+
+        return response()->json(['data' => ['message' => __('If an account has this email, a link to reset its password is on its way.')]], 202);
     }
 
     /**

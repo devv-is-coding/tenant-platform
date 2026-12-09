@@ -14,6 +14,7 @@ use App\Services\Firebase\FirebaseIdentity;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Signs customers up and in, keeping their account here and in Firebase
@@ -185,6 +186,81 @@ class CustomerAccountSync
         $account->save();
 
         return $account;
+    }
+
+    /**
+     * Re-read the customer's Firebase user, so a verification or an email
+     * change done in the app shows here. Unchanged while Firebase is down.
+     */
+    public function refresh(User $customer): User
+    {
+        if ($customer->firebase_uid === null) {
+            return $customer;
+        }
+
+        try {
+            $identity = $this->firebase->find($customer->firebase_uid);
+        } catch (FirebaseUnavailableException) {
+            return $customer;
+        }
+
+        return $identity === null ? $customer : $this->followFirebase($customer, $identity);
+    }
+
+    /**
+     * The customer's Firebase user, made from the account here when they have
+     * none yet: a walk-in guest, or one whose Firebase user was deleted. A
+     * Firebase user that already has the email is linked once its email is
+     * verified.
+     *
+     * @return string the Firebase uid
+     *
+     * @throws FirebaseUnavailableException
+     */
+    public function ensureFirebaseUser(User $customer, ?string $password = null): string
+    {
+        $linked = $customer->firebase_uid === null ? null : $this->firebase->find($customer->firebase_uid);
+
+        if ($linked !== null) {
+            return $linked->uid;
+        }
+
+        $existing = $this->firebase->findByEmail($customer->email);
+
+        if ($existing !== null && ! $existing->emailVerified) {
+            return $existing->uid;
+        }
+
+        $identity = $existing
+            ?? $this->firebase->createUser($customer->email, $password ?? Str::password(32), $customer->full_name, $customer->email_verified_at !== null);
+
+        $customer->forceFill(['firebase_uid' => $identity->uid])->save();
+
+        return $identity->uid;
+    }
+
+    /**
+     * Change the customer's password here and in Firebase, once the current
+     * one is proven. Firebase is asked about the current password; the one
+     * kept here counts only when Firebase has lost the user.
+     *
+     * @throws ValidationException
+     * @throws FirebaseUnavailableException
+     */
+    public function changePassword(User $customer, string $currentPassword, string $newPassword): void
+    {
+        $proven = $this->firebase->verifyPassword($customer->email, $currentPassword) !== null
+            || (Hash::check($currentPassword, $customer->password) && $this->firebase->findByEmail($customer->email) === null);
+
+        if (! $proven) {
+            throw ValidationException::withMessages(['current_password' => __('The password is incorrect.')]);
+        }
+
+        $uid = $this->ensureFirebaseUser($customer, $newPassword);
+        $this->firebase->updatePassword($uid, $newPassword);
+
+        $customer->password = $newPassword;
+        $customer->save();
     }
 
     /**
