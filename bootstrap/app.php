@@ -1,10 +1,13 @@
 <?php
 
+use App\Exceptions\ApiException;
+use App\Http\Middleware\EnsureCustomerOfThisAgency;
 use App\Http\Middleware\EnsureTenantHasFeature;
 use App\Http\Middleware\InitializeTenancyUnlessCentral;
 use App\Http\Middleware\PreventWritesWhileTenantIsRestricted;
 use App\Http\Middleware\TrustConfiguredProxies;
 use App\Services\Audit\SuspiciousActivityRecorder;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -56,9 +59,20 @@ return Application::configure(basePath: dirname(__DIR__))
             PreventWritesWhileTenantIsRestricted::class,
         ]);
 
+        // The customer API's stack (CU-1): the agency's app on the agency's own
+        // domain, read-only while the agency is, as every tenant route is.
+        $middleware->group('tenant-api', [
+            'api',
+            InitializeTenancyByDomain::class,
+            PreventAccessFromCentralDomains::class,
+            PreventWritesWhileTenantIsRestricted::class,
+        ]);
+
         // Gates a route on the agency's plan tier; see EnsureTenantHasFeature::using().
+        // `customer` admits only this agency's customers to the API.
         $middleware->alias([
             'feature' => EnsureTenantHasFeature::class,
+            'customer' => EnsureCustomerOfThisAgency::class,
         ]);
 
         // Guests opening an admin page are sent to the admin homepage, one step
@@ -88,5 +102,32 @@ return Application::configure(basePath: dirname(__DIR__))
             };
 
             return null;
+        });
+
+        // The customer API answers every refusal in its one error shape, with a
+        // stable code (ApiException); validation keeps Laravel's 422 body.
+        $exceptions->render(fn (AuthenticationException $exception, Request $request) => $request->is('api/*')
+            ? ApiException::respond(401, 'unauthenticated', __('Sign in first.'))
+            : null);
+
+        $exceptions->render(function (HttpExceptionInterface $refusal, Request $request) {
+            if (! $request->is('api/*')) {
+                return null;
+            }
+
+            $status = $refusal->getStatusCode();
+            [$code, $message] = match ($status) {
+                401 => ['unauthenticated', __('Sign in first.')],
+                403 => ['forbidden', __('This is not allowed.')],
+                404 => ['not_found', __('Not found.')],
+                405 => ['method_not_allowed', __('This method is not allowed here.')],
+                419 => ['session_expired', __('The session expired.')],
+                429 => ['too_many_requests', __('Too many requests. Try again in a minute.')],
+                503 => ['unavailable', __('The service is unavailable. Try again shortly.')],
+                default => ['http_error', __('The request failed.')],
+            };
+
+            return ApiException::respond($status, $code, $status === 403 && $refusal->getMessage() !== '' ? $refusal->getMessage() : $message)
+                ->withHeaders($refusal->getHeaders());
         });
     })->create();

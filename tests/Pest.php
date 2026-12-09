@@ -36,6 +36,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Features;
+use Laravel\Sanctum\Sanctum;
 use Stancl\Tenancy\Events\TenantCreated;
 use Stancl\Tenancy\TenantDatabaseManagers\SQLiteDatabaseManager;
 use Stripe\StripeClient;
@@ -286,6 +287,19 @@ function actingAsTenantUser(Tenant $tenant, Role $role = Role::Staff): User
     return $user;
 }
 
+/**
+ * Sign in to the agency's customer API as one of its customers (a new one
+ * unless given), as the app does: a token bound to that agency, never a web
+ * session. Requests then go to http://{id}.localhost/api/v1/...
+ */
+function asCustomer(Tenant $tenant, ?User $customer = null): User
+{
+    $customer ??= User::factory()->role(Role::Customer)->for($tenant)->create();
+
+    Sanctum::actingAs($customer, ['agency:'.$tenant->id]);
+
+    return $customer;
+}
 /**
  * A seat on a published tour departing 1 December 2026 and back on the 12th,
  * with the given stock, at 499.00. Call inside the agency.

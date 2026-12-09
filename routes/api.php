@@ -2,12 +2,7 @@
 
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Middleware\VerifyStripeWebhookSignature;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
 
 /*
 | Stripe's webhook, on the platform's domain only: the platform collects for
