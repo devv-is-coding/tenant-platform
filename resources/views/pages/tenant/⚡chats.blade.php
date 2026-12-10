@@ -326,7 +326,13 @@ new #[Title('Chats')] class extends Component {
                 <div class="flex">
                     <div class="max-w-[80%] rounded-lg bg-zinc-100 px-3 py-2 dark:bg-zinc-700">
                         <flux:text class="text-zinc-800 dark:text-white whitespace-pre-line">{{ $selected->opening_message }}</flux:text>
-                        <flux:text size="sm" class="mt-1">{{ $selected->created_at?->format('g:i A') }}</flux:text>
+                        {{-- Shown in the browser's time, like the live messages below it; UTC until Alpine starts. --}}
+                        <flux:text
+                            size="sm"
+                            class="mt-1"
+                            x-data
+                            x-text="new Date('{{ $selected->created_at?->toIso8601String() }}').toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })"
+                        >{{ $selected->created_at?->format('g:i A') }}</flux:text>
                     </div>
                 </div>
 
@@ -368,7 +374,8 @@ new #[Title('Chats')] class extends Component {
                                     :aria-label="__('Reply')"
                                     x-on:keydown.enter="if (! $event.shiftKey) { $event.preventDefault(); send(); }"
                                 />
-                                <flux:button type="submit" variant="primary" x-bind:disabled="sending || draft.trim() === ''">{{ __('Send') }}</flux:button>
+                                {{-- No automatic spinner: Flux shows one on any disabled submit button, and this one is disabled while the box is empty. --}}
+                                <flux:button type="submit" variant="primary" :loading="false" x-bind:disabled="sending || draft.trim() === ''">{{ __('Send') }}</flux:button>
                             </form>
                             <flux:text size="sm" x-show="status === 'unsent'" x-cloak class="text-red-600 dark:text-red-400">{{ __('The reply was not sent. Try again.') }}</flux:text>
                         @elseif ($selected->status === ChatRequestStatus::Active)
