@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\MeController;
 use Illuminate\Support\Facades\Route;
 
@@ -38,4 +39,7 @@ Route::middleware(['auth:sanctum', 'customer', 'throttle:api'])->group(function 
         Route::post('me/email/verification-notification', 'sendVerificationEmail')->name('me.verification-notification');
         Route::post('auth/logout', 'logout')->name('auth.logout');
     });
+
+    Route::get('auth/sessions', [DeviceController::class, 'index'])->name('auth.sessions');
+    Route::post('auth/logout-all', [DeviceController::class, 'logoutOthers'])->name('auth.logout-all');
 });

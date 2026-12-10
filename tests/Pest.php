@@ -36,6 +36,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Laravel\Fortify\Features;
 use Laravel\Sanctum\Sanctum;
 use Stancl\Tenancy\Events\TenantCreated;
@@ -48,6 +49,7 @@ use Tests\Support\FakeFirebaseAccounts;
 use Tests\TestCase;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\json;
 
 /*
 |--------------------------------------------------------------------------
@@ -301,6 +303,20 @@ function asCustomer(Tenant $tenant, ?User $customer = null): User
     Sanctum::actingAs($customer, ['agency:'.$tenant->id]);
 
     return $customer;
+}
+
+/**
+ * Call the agency's API as its app does, with a bearer token (none for the
+ * sign-in endpoints): tenancy and the guards reset, as at a request's start.
+ *
+ * @param  array<string, mixed>  $body
+ */
+function callApi(Tenant $tenant, string $method, string $path, array $body = [], ?string $token = null): TestResponse
+{
+    tenancy()->end();
+    app('auth')->forgetGuards();
+
+    return json($method, "http://{$tenant->id}.localhost/api/v1/{$path}", $body, $token === null ? [] : ['Authorization' => "Bearer {$token}"]);
 }
 
 /**

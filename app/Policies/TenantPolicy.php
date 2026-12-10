@@ -182,6 +182,16 @@ class TenantPolicy
     }
 
     /**
+     * Determine whether the user can sign everyone at the agency out of every
+     * device, staff and customers alike: its admins, in any status and on any
+     * plan, since it is how an agency locks out a leaked password.
+     */
+    public function signEveryoneOut(User $user, Tenant $tenant): bool
+    {
+        return $this->isStaffOf($user, $tenant) && $user->role === Role::Admin;
+    }
+
+    /**
      * Determine if the user is one of the agency's admins, managers or staff.
      */
     private function isStaffOf(User $user, Tenant $tenant): bool
