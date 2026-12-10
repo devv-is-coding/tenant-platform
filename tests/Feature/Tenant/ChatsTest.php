@@ -58,7 +58,7 @@ test('staff open the chat inbox on the agency\'s domain; customers are refused',
         ->assertForbidden();
 });
 
-test('chats are listed as waiting, mine and closed', function () {
+test('chats are listed under the waiting, mine and closed tabs, waiting first', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Advanced);
     $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
     $colleague = User::factory()->role(Role::Staff)->for($tenant)->create();
@@ -69,9 +69,32 @@ test('chats are listed as waiting, mine and closed', function () {
     ChatRequest::factory()->acceptedBy($colleague)->for(chatCustomer($tenant, 'Lea Tan'), 'customer')->create();
     ChatRequest::factory()->acceptedBy($staff)->closed()->for(chatCustomer($tenant, 'Rico Lim'), 'customer')->create();
 
-    chatInbox($tenant, $staff)
-        ->assertSeeInOrder(['Waiting (2)', 'Maria Santos', 'Is the pier pickup included?', 'Ana Reyes', 'Mine (1)', 'Jun Cruz', 'Closed', 'Rico Lim'])
+    $inbox = chatInbox($tenant, $staff)
+        ->assertSet('tab', 'waiting')
+        ->assertSeeInOrder(['Waiting (2)', 'Mine (1)', 'Closed', 'Maria Santos', 'Is the pier pickup included?', 'Ana Reyes'])
+        ->assertDontSee('Jun Cruz')
+        ->assertDontSee('Rico Lim');
+
+    $inbox->set('tab', 'mine')
+        ->assertSee('Jun Cruz')
+        ->assertDontSee('Maria Santos')
         ->assertDontSee('Lea Tan');
+
+    $inbox->set('tab', 'closed')
+        ->assertSee('Rico Lim')
+        ->assertDontSee('Jun Cruz');
+});
+
+test('an unknown tab falls back to the waiting chats', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    tenancy()->initialize($tenant);
+    waitingChat($tenant, 'Maria Santos');
+
+    chatInbox($tenant, $staff)
+        ->set('tab', 'everything')
+        ->assertSet('tab', 'waiting')
+        ->assertSee('Maria Santos');
 });
 
 test('accepting a waiting chat makes it mine', function () {
@@ -84,6 +107,7 @@ test('accepting a waiting chat makes it mine', function () {
         ->call('accept', $chat->public_id)
         ->assertHasNoErrors()
         ->assertSet('chat', $chat->public_id)
+        ->assertSet('tab', 'mine')
         ->assertSeeInOrder(['Waiting (0)', 'Mine (1)', 'Maria Santos'])
         ->assertSee('accepted by you');
 
@@ -140,6 +164,7 @@ test('the member of staff who took a chat ends it, and it moves to closed', func
         ->assertSee('data-test="close-chat"', false)
         ->call('close')
         ->assertHasNoErrors()
+        ->assertSet('tab', 'closed')
         ->assertSeeInOrder(['Mine (0)', 'Closed', 'Maria Santos'])
         ->assertDontSee('data-test="close-chat"', false);
 
@@ -207,4 +232,23 @@ test('below advanced new chats cannot be taken, but ended ones stay readable and
 
     expect($waiting->fresh()?->status)->toBe(ChatRequestStatus::Waiting)
         ->and($open->fresh()?->status)->toBe(ChatRequestStatus::Closed);
+});
+
+test('an ended chat says so at the bottom of the pane, with no reply box', function () {
+    config([
+        'services.firebase.project_id' => 'demo-project',
+        'services.firebase.web.api_key' => 'web-key',
+        'services.firebase.web.auth_domain' => 'demo-project.firebaseapp.com',
+        'services.firebase.web.app_id' => '1:123:web:abc',
+    ]);
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    tenancy()->initialize($tenant);
+    $chat = ChatRequest::factory()->acceptedBy($staff)->closed()->create();
+
+    chatInbox($tenant, $staff)
+        ->call('open', $chat->public_id)
+        ->assertSee('data-test="chat-ended"', false)
+        ->assertSee('This chat has ended.')
+        ->assertDontSee('Type a reply…');
 });

@@ -63,6 +63,7 @@ Route::middleware('tenant')->group(function () {
         Route::middleware(EnsureTenantHasFeature::using(PlanFeature::QrCheckIn))->group(function () {
             Route::livewire('check-in', 'pages::tenant.check-in.scan')->name('tenant.check-in');
             Route::livewire('check-in/stops', 'pages::tenant.check-in.stop-codes')->name('tenant.check-in.stops');
+            Route::livewire('check-in/stops/{stop}/qr', 'pages::tenant.check-in.stop-qr')->whereNumber('stop')->name('tenant.check-in.stops.qr');
         });
         Route::livewire('catalog/{listing}/map', 'pages::tenant.catalog.map')
             ->whereNumber('listing')

@@ -4,6 +4,8 @@ namespace App\Services\Fulfilment;
 
 use App\Models\Booking;
 use App\Models\ItineraryStop;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
@@ -20,10 +22,11 @@ use LogicException;
  * **Each agency signs with its own key**, derived from the app key, so one
  * agency's codes never verify at another, and the payload's agency is checked
  * too. **The kind is signed in**, so a stop's code cannot stand in for a
- * booking's. **A stop's code lives 30 seconds**: geofencing is out of scope,
- * so the code is the only proof the guest is at the stop, and a screenshot of
- * it must be useless almost at once. The guide's device re-signs it before
- * it runs out.
+ * booking's. **A stop's code lives five minutes** from when the guide
+ * generates it, long enough for the whole group to scan it, and **carries the
+ * stop time** the guide set, which the check-in is recorded at: a group going
+ * somewhere with no signal scans before it leaves. Both are signed in, so
+ * neither can be stretched.
  */
 class QrTokenSigner
 {
@@ -36,7 +39,7 @@ class QrTokenSigner
     /**
      * How long a tour stop's code is good for, from the moment it is signed.
      */
-    public const STOP_TTL_SECONDS = 30;
+    public const STOP_TTL_SECONDS = 300;
 
     private const KIND_BOOKING = 'booking';
 
@@ -51,11 +54,14 @@ class QrTokenSigner
     }
 
     /**
-     * Sign the code the guide's device shows at the stop.
+     * Sign the code the guide's device shows at the stop, with the time the
+     * guests are there: now, unless the guide set another.
      */
-    public function forStop(ItineraryStop $stop): string
+    public function forStop(ItineraryStop $stop, ?CarbonInterface $stopTime = null): string
     {
-        return $this->sign(self::KIND_STOP, $stop->id, self::STOP_TTL_SECONDS);
+        return $this->sign(self::KIND_STOP, $stop->id, self::STOP_TTL_SECONDS, [
+            'at' => ($stopTime ?? now())->getTimestamp(),
+        ]);
     }
 
     /**
@@ -65,26 +71,36 @@ class QrTokenSigner
      */
     public function bookingIdFrom(string $token): int
     {
-        return $this->read($token, self::KIND_BOOKING);
+        return $this->read($token, self::KIND_BOOKING)['id'];
     }
 
     /**
-     * Get the id of the stop a scanned stop code names.
+     * Get the stop a scanned stop code names, and the stop time it carries.
      *
      * @throws ValidationException for a code that is malformed, tampered with, another agency's, not a stop's, or expired
      */
-    public function stopIdFrom(string $token): int
+    public function stopFrom(string $token): StopCode
     {
-        return $this->read($token, self::KIND_STOP);
+        $claims = $this->read($token, self::KIND_STOP);
+
+        if (! is_int($claims['at'] ?? null)) {
+            throw $this->invalid();
+        }
+
+        return new StopCode($claims['id'], CarbonImmutable::createFromTimestamp($claims['at']));
     }
 
-    private function sign(string $kind, int $id, int $ttlSeconds): string
+    /**
+     * @param  array<string, int>  $extra  more claims, such as a stop's time
+     */
+    private function sign(string $kind, int $id, int $ttlSeconds, array $extra = []): string
     {
         $payload = $this->encode(json_encode([
             'k' => $kind,
             't' => $this->tenantKey(),
             'id' => $id,
             'exp' => now()->addSeconds($ttlSeconds)->getTimestamp(),
+            ...$extra,
         ], JSON_THROW_ON_ERROR));
 
         return $payload.'.'.$this->encode($this->signature($payload));
@@ -94,9 +110,11 @@ class QrTokenSigner
      * Check the signature before reading anything from the payload, then that
      * it names this agency and the expected kind, then the expiry.
      *
+     * @return array{id: int, exp: int, at?: mixed}
+     *
      * @throws ValidationException
      */
-    private function read(string $token, string $kind): int
+    private function read(string $token, string $kind): array
     {
         $parts = explode('.', $token);
 
@@ -118,7 +136,7 @@ class QrTokenSigner
             throw ValidationException::withMessages(['qr' => __('This QR code has expired. Scan a fresh one.')]);
         }
 
-        return $claims['id'];
+        return $claims;
     }
 
     private function invalid(): ValidationException

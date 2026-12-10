@@ -93,24 +93,7 @@ new #[Title('Catalog')] class extends Component {
 }; ?>
 
 <div class="flex flex-col gap-6">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-            <flux:heading size="xl" level="1">{{ __('Catalog') }}</flux:heading>
-            <flux:text class="mt-1">{{ __('Every tour, visa and hotel the agency sells or is preparing. A listing reaches customers once a manager approves and publishes it.') }}</flux:text>
-        </div>
-
-        @can('create', Item::class)
-            <flux:dropdown position="bottom" align="end">
-                <flux:button variant="primary" icon="plus" icon:trailing="chevron-down">{{ __('New listing') }}</flux:button>
-
-                <flux:menu>
-                    @foreach (ItemType::cases() as $itemType)
-                        <flux:menu.item :href="route('tenant.catalog.create', ['type' => $itemType->value])" wire:navigate>{{ $itemType->label() }}</flux:menu.item>
-                    @endforeach
-                </flux:menu>
-            </flux:dropdown>
-        @endcan
-    </div>
+    <flux:heading size="xl" level="1" class="sr-only">{{ __('Catalog') }}</flux:heading>
 
     <x-tenant.read-only-notice :agency="$this->agency" />
 
@@ -143,6 +126,18 @@ new #[Title('Catalog')] class extends Component {
                 <flux:select.option :value="$itemStatus->value">{{ $itemStatus->label() }}</flux:select.option>
             @endforeach
         </flux:select>
+
+        @can('create', Item::class)
+            <flux:dropdown position="bottom" align="end" class="sm:ms-auto">
+                <flux:button variant="primary" icon="plus" icon:trailing="chevron-down">{{ __('New listing') }}</flux:button>
+
+                <flux:menu>
+                    @foreach (ItemType::cases() as $itemType)
+                        <flux:menu.item :href="route('tenant.catalog.create', ['type' => $itemType->value])" wire:navigate>{{ $itemType->label() }}</flux:menu.item>
+                    @endforeach
+                </flux:menu>
+            </flux:dropdown>
+        @endcan
     </div>
 
     <flux:table :paginate="$this->listings">

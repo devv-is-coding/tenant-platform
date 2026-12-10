@@ -173,10 +173,7 @@ new #[Title('Reviews')] class extends Component {
 }; ?>
 
 <div class="flex flex-col gap-6">
-    <div>
-        <flux:heading size="xl" level="1">{{ __('Reviews') }}</flux:heading>
-        <flux:text class="mt-1">{{ __('What customers wrote about their trips. A review shows as soon as it is written; hide one that should not, or feature one worth reading first. Only showing reviews count toward a listing\'s rating.') }}</flux:text>
-    </div>
+    <flux:heading size="xl" level="1" class="sr-only">{{ __('Reviews') }}</flux:heading>
 
     <x-tenant.read-only-notice :agency="$this->agency" />
 

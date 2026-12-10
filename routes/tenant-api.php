@@ -6,6 +6,7 @@ use App\Enums\PlanFeature;
 use App\Http\Controllers\Api\V1\AssistantContextController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ChatRequestController;
+use App\Http\Controllers\Api\V1\CheckInController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Middleware\EnsureTenantHasFeature;
@@ -60,4 +61,9 @@ Route::middleware(['auth:sanctum', 'customer', 'throttle:api'])->group(function 
         Route::delete('{chat}', 'destroy')->name('destroy');
         Route::post('{chat}/close', 'close')->name('close');
     });
+
+    // Checking in at a tour stop with the code scanned from the guide's device.
+    Route::post('check-ins', [CheckInController::class, 'store'])
+        ->middleware(EnsureTenantHasFeature::using(PlanFeature::QrCheckIn))
+        ->name('check-ins.store');
 });

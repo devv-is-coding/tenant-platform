@@ -44,9 +44,19 @@ document.addEventListener('alpine:init', () => {
                 const { openChat } = await import('./chat-inbox.js');
 
                 this.chat = await openChat(options, (messages) => {
+                    // Follow new messages to the bottom on opening, or when already
+                    // there; leave the reader in place while they read older ones.
+                    const list = this.$refs.messages;
+                    const follow = this.status !== 'ready'
+                        || !list
+                        || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+
                     this.messages = messages;
                     this.status = 'ready';
-                    this.$nextTick(() => this.$refs.messages?.scrollTo({ top: this.$refs.messages.scrollHeight }));
+
+                    if (follow) {
+                        this.$nextTick(() => list?.scrollTo({ top: list.scrollHeight }));
+                    }
                 }, () => {
                     this.status = 'failed';
                 });
