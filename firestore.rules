@@ -1,0 +1,57 @@
+rules_version = '2';
+
+// Agent chat (CP-16). The app server writes each chat's header at
+// chats/{chatId} (FirestoreChats); clients never write it. Customers sign in
+// with their Firebase user; staff with a custom token whose uid is
+// "staff:{id}" and whose claims carry the agency (`tenant`) and the role.
+//
+// Deploy with: firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isStaffOf(chat) {
+      return request.auth != null
+        && request.auth.token.tenant == chat.tenant
+        && request.auth.token.role in ['admin', 'manager', 'staff'];
+    }
+
+    function isCustomerOf(chat) {
+      return request.auth != null && request.auth.uid == chat.customer_uid;
+    }
+
+    function canRead(chat) {
+      return isCustomerOf(chat) || isStaffOf(chat);
+    }
+
+    match /chats/{chatId} {
+      allow read: if canRead(resource.data);
+      allow write: if false;
+
+      match /messages/{messageId} {
+        function chat() {
+          return get(/databases/$(database)/documents/chats/$(chatId)).data;
+        }
+
+        allow read: if canRead(chat());
+
+        // Only while the chat is active, only by its customer or the member of
+        // staff who took it, as themselves, with a short text and the server's time.
+        allow create: if chat().status == 'active'
+          && (request.auth.uid == chat().customer_uid || request.auth.uid == chat().staff_uid)
+          && request.resource.data.keys().hasOnly(['sender', 'text', 'sent_at'])
+          && request.resource.data.sender == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.sent_at == request.time;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // Nothing else in the project is reachable from a client.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
