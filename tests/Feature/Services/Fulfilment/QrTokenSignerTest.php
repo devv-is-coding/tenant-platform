@@ -3,6 +3,7 @@
 use App\Models\Booking;
 use App\Models\ItineraryStop;
 use App\Services\Fulfilment\QrTokenSigner;
+use App\Services\Fulfilment\StopCode;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -67,7 +68,7 @@ test('a tour stop\'s code is refused where a booking\'s is expected', function (
         ->toThrow(ValidationException::class, 'This QR code is not valid here.');
 });
 
-test('a tour stop\'s code works for 30 seconds from signing, and is refused one window later', function () {
+test('a tour stop\'s code works for five minutes from signing, and is refused after', function () {
     travelTo('2026-12-02 09:40:00');
     $tenant = tenantOnDomain();
     [$stop, $token] = withinTenant($tenant, function (): array {
@@ -76,13 +77,25 @@ test('a tour stop\'s code works for 30 seconds from signing, and is refused one 
         return [$stop, app(QrTokenSigner::class)->forStop($stop)];
     });
 
-    travel(29)->seconds();
-    $readInTime = withinTenant($tenant, fn (): int => app(QrTokenSigner::class)->stopIdFrom($token));
+    travel(299)->seconds();
+    $readInTime = withinTenant($tenant, fn (): StopCode => app(QrTokenSigner::class)->stopFrom($token));
     travel(1)->seconds();
 
-    expect($readInTime)->toBe($stop->id)
-        ->and(fn (): int => withinTenant($tenant, fn (): int => app(QrTokenSigner::class)->stopIdFrom($token)))
+    expect($readInTime->stopId)->toBe($stop->id)
+        ->and($readInTime->stopTime->toDateTimeString())->toBe('2026-12-02 09:40:00')
+        ->and(fn (): StopCode => withinTenant($tenant, fn (): StopCode => app(QrTokenSigner::class)->stopFrom($token)))
         ->toThrow(ValidationException::class, 'This QR code has expired. Scan a fresh one.');
+});
+
+test('a tour stop\'s code carries the stop time the guide set, signed in', function () {
+    travelTo('2026-12-02 09:40:00');
+    $tenant = tenantOnDomain();
+    $token = withinTenant($tenant, fn (): string => app(QrTokenSigner::class)->forStop(ItineraryStop::factory()->create(), Carbon::parse('2026-12-02 13:30:00')));
+    $moved = withQrPayload($token, [...qrPayload($token), 'at' => qrPayload($token)['at'] - 3600]);
+
+    expect(withinTenant($tenant, fn (): StopCode => app(QrTokenSigner::class)->stopFrom($token))->stopTime->toDateTimeString())->toBe('2026-12-02 13:30:00')
+        ->and(fn (): StopCode => withinTenant($tenant, fn (): StopCode => app(QrTokenSigner::class)->stopFrom($moved)))
+        ->toThrow(ValidationException::class, 'This QR code is not valid here.');
 });
 
 test('a booking\'s code works for ten minutes from signing', function () {

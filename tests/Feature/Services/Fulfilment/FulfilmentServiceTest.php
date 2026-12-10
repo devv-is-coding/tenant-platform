@@ -145,6 +145,21 @@ test('the guest checks in at a tour stop by scanning the code on the guide\'s de
         ->and($after['logged'])->toBe(['DGTE-2026-0002 checked in at Tokyo.']);
 });
 
+test('a guest who scans ahead of time is checked in at the stop time the guide set', function () {
+    travelTo('2026-12-02 09:40:00');
+    $tenant = tenantOnDomain();
+    $customer = User::factory()->role(Role::Customer)->for($tenant)->create();
+    [$booking, $token] = withinTenant($tenant, function () use ($customer): array {
+        $stop = tourStop();
+
+        return [approvedBookingOn($stop, $customer), app(QrTokenSigner::class)->forStop($stop, now()->setTime(13, 30))];
+    });
+
+    $recordedAt = withinTenant($tenant, fn (): string => app(FulfilmentService::class)->checkInAtStop($booking, $token, $customer)->checked_in_at->toDateTimeString());
+
+    expect($recordedAt)->toBe('2026-12-02 13:30:00');
+});
+
 test('a guest checks in at each stop only once per booking', function () {
     $tenant = tenantOnDomain();
     $customer = User::factory()->role(Role::Customer)->for($tenant)->create();

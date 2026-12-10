@@ -78,22 +78,23 @@ class FulfilmentService
 
     /**
      * Check the guest in at the tour stop whose code they scanned, on their
-     * own booking with that tour. Once per stop per booking.
+     * own booking with that tour. Once per stop per booking, recorded at the
+     * stop time the code carries rather than when it was scanned.
      *
      * @throws ValidationException for a bad code, a booking that is not theirs or not for this tour, or one that cannot be checked in
      */
     public function checkInAtStop(Booking $booking, string $token, User $customer): CheckIn
     {
-        $stopId = $this->signer->stopIdFrom($token);
+        $code = $this->signer->stopFrom($token);
 
-        return DB::transaction(function () use ($booking, $stopId, $customer): CheckIn {
+        return DB::transaction(function () use ($booking, $code, $customer): CheckIn {
             $locked = Booking::query()->whereKey($booking->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->customer_id !== $customer->id) {
                 throw ValidationException::withMessages(['booking' => __('That booking is not yours.')]);
             }
 
-            $stop = ItineraryStop::query()->find($stopId);
+            $stop = ItineraryStop::query()->find($code->stopId);
 
             if ($stop === null) {
                 throw ValidationException::withMessages(['qr' => __('This QR code is not valid here.')]);
@@ -113,7 +114,7 @@ class FulfilmentService
                 'itinerary_stop_id' => $stop->id,
                 'stop_label' => $stop->location,
                 'customer_id' => $locked->customer_id,
-                'checked_in_at' => now(),
+                'checked_in_at' => $code->stopTime,
             ]);
 
             $this->recordCheckIn($locked, $checkIn, __(':reference checked in at :stop.', ['reference' => $locked->reference, 'stop' => $stop->location]));
