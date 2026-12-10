@@ -7,8 +7,13 @@ use App\Models\User;
 use Illuminate\Http\Request;
 
 /**
- * The login entry points. Every portal posts to Fortify's login pipeline, so the
- * portal decides which users may authenticate there.
+ * The login entry points. Every web portal posts to Fortify's login pipeline,
+ * so the portal decides which users may authenticate there.
+ *
+ * Customers have no web portal (CU-1): they sign in in their agency's app,
+ * through the customer API, which applies the `Customer` rule. On the
+ * platform's own domain, `/login` and the passkey sign-in serve the super
+ * admin only.
  */
 enum LoginPortal
 {
@@ -25,11 +30,7 @@ enum LoginPortal
             return self::Tenant;
         }
 
-        if ($request->routeIs('admin.login.store', 'admin.passkey.login')) {
-            return self::SuperAdmin;
-        }
-
-        return self::Customer;
+        return self::SuperAdmin;
     }
 
     /**

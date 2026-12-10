@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\PlanFeature;
+use App\Http\Controllers\ChatTokenController;
 use App\Http\Middleware\EnsureTenantHasFeature;
 use App\Http\Middleware\EnsureUserBelongsToTenant;
 use App\Http\Middleware\RedirectAgencyStaffToDashboard;
@@ -35,6 +36,9 @@ Route::middleware('tenant')->group(function () {
     Route::middleware(['auth', EnsureUserBelongsToTenant::class])->group(function () {
         Route::livewire('dashboard', 'pages::tenant.dashboard')->name('tenant.dashboard');
         Route::livewire('team', 'pages::tenant.team')->name('tenant.team');
+        Route::livewire('devices', 'pages::tenant.devices')->name('tenant.devices');
+        Route::livewire('chats', 'pages::tenant.chats')->name('tenant.chats');
+        Route::get('chat/token', ChatTokenController::class)->name('tenant.chat.token');
         Route::livewire('settings', 'pages::tenant.settings')->name('tenant.settings');
         Route::livewire('branding', 'pages::tenant.branding')->name('tenant.branding');
         Route::livewire('audit', 'pages::tenant.audit')->name('tenant.audit');

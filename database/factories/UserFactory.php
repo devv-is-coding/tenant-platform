@@ -84,6 +84,16 @@ class UserFactory extends Factory
     }
 
     /**
+     * Indicate that the user is linked to a Firebase Authentication user.
+     */
+    public function firebase(?string $uid = null): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'firebase_uid' => $uid ?? 'fb-'.Str::random(20),
+        ]);
+    }
+
+    /**
      * Indicate that the model has two-factor authentication configured.
      */
     public function withTwoFactor(): static

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Exceptions\ApiException;
 use App\Models\Tenant;
 use Closure;
 use Illuminate\Http\Request;
@@ -28,6 +29,10 @@ class PreventWritesWhileTenantIsRestricted
         $tenant = tenant();
 
         if (! $request->isMethodSafe() && $tenant instanceof Tenant && $tenant->status->isReadOnly()) {
+            if ($request->is('api/*')) {
+                throw new ApiException(Response::HTTP_FORBIDDEN, 'agency_read_only', $tenant->status->readOnlyNotice());
+            }
+
             abort(Response::HTTP_FORBIDDEN, $tenant->status->readOnlyNotice());
         }
 

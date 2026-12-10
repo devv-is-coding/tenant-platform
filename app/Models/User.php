@@ -18,12 +18,14 @@ use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use Laravel\Sanctum\HasApiTokens;
 use Stancl\Tenancy\Database\Concerns\CentralConnection;
 
 /**
  * @property int $id
  * @property string $username
  * @property string $email
+ * @property string|null $firebase_uid
  * @property string $first_name
  * @property string|null $middle_name
  * @property string $last_name
@@ -47,6 +49,7 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
 #[Fillable([
     'username',
     'email',
+    'firebase_uid',
     'password',
     'first_name',
     'middle_name',
@@ -66,7 +69,7 @@ class User extends Authenticatable implements PasskeyUser
      *
      * @use HasFactory<UserFactory>
      */
-    use CentralConnection, HasFactory, Notifiable, PasskeyAuthenticatable, SoftDeletes, TwoFactorAuthenticatable;
+    use CentralConnection, HasApiTokens, HasFactory, Notifiable, PasskeyAuthenticatable, SoftDeletes, TwoFactorAuthenticatable;
 
     /**
      * Get the attributes that should be cast.

@@ -46,6 +46,12 @@
             </flux:menu.item>
         @endif
 
+        @if (tenancy()->initialized)
+            <flux:menu.item :href="route('tenant.devices')" icon="computer-desktop" wire:navigate data-test="devices-link">
+                {{ __('Signed-in devices') }}
+            </flux:menu.item>
+        @endif
+
         <form method="POST" action="{{ route('logout') }}" class="w-full">
             @csrf
             <flux:menu.item

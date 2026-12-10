@@ -24,6 +24,7 @@ use App\Models\User;
 use App\Services\Booking\BookingDraft;
 use App\Services\Booking\BookingDraftLine;
 use App\Services\Booking\BookingService;
+use App\Services\Firebase\FirebaseAccounts;
 use App\Services\Payment\PaymentService;
 use App\ValueObjects\DateRange;
 use App\ValueObjects\Money;
@@ -35,16 +36,20 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Laravel\Fortify\Features;
+use Laravel\Sanctum\Sanctum;
 use Stancl\Tenancy\Events\TenantCreated;
 use Stancl\Tenancy\TenantDatabaseManagers\SQLiteDatabaseManager;
 use Stripe\StripeClient;
 use Stripe\StripeObject;
 use Stripe\Util\RequestOptions;
 use Stripe\Util\Util;
+use Tests\Support\FakeFirebaseAccounts;
 use Tests\TestCase;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\json;
 
 /*
 |--------------------------------------------------------------------------
@@ -284,6 +289,46 @@ function actingAsTenantUser(Tenant $tenant, Role $role = Role::Staff): User
     actingAs($user);
 
     return $user;
+}
+
+/**
+ * Sign in to the agency's customer API as one of its customers (a new one
+ * unless given), as the app does: a token bound to that agency, never a web
+ * session. Requests then go to http://{id}.localhost/api/v1/...
+ */
+function asCustomer(Tenant $tenant, ?User $customer = null): User
+{
+    $customer ??= User::factory()->role(Role::Customer)->for($tenant)->create();
+
+    Sanctum::actingAs($customer, ['agency:'.$tenant->id]);
+
+    return $customer;
+}
+
+/**
+ * Call the agency's API as its app does, with a bearer token (none for the
+ * sign-in endpoints): tenancy and the guards reset, as at a request's start.
+ *
+ * @param  array<string, mixed>  $body
+ */
+function callApi(Tenant $tenant, string $method, string $path, array $body = [], ?string $token = null): TestResponse
+{
+    tenancy()->end();
+    app('auth')->forgetGuards();
+
+    return json($method, "http://{$tenant->id}.localhost/api/v1/{$path}", $body, $token === null ? [] : ['Authorization' => "Bearer {$token}"]);
+}
+
+/**
+ * Swap Firebase Authentication for an in-memory project the test controls.
+ */
+function fakeFirebase(): FakeFirebaseAccounts
+{
+    $firebase = new FakeFirebaseAccounts;
+
+    app()->instance(FirebaseAccounts::class, $firebase);
+
+    return $firebase;
 }
 
 /**

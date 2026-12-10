@@ -56,6 +56,12 @@
         <server name="DB_QUEUE_CONNECTION" value="sqlite" force="true"/>
         <!-- Empty, as in production: a session follows the default connection, the agency's own inside tenancy. -->
         <server name="SESSION_CONNECTION" value="" force="true"/>
+        <!-- Never the real Firebase project; tests bind FakeFirebaseAccounts. -->
+        <server name="FIREBASE_CREDENTIALS" value="" force="true"/>
+        <server name="FIREBASE_PROJECT_ID" value="" force="true"/>
+        <server name="FIREBASE_WEB_API_KEY" value="" force="true"/>
+        <server name="FIREBASE_WEB_AUTH_DOMAIN" value="" force="true"/>
+        <server name="FIREBASE_WEB_APP_ID" value="" force="true"/>
         <server name="MAIL_MAILER" value="array" force="true"/>
         <server name="QUEUE_CONNECTION" value="sync" force="true"/>
         <server name="TRUSTED_PROXIES" value="" force="true"/>

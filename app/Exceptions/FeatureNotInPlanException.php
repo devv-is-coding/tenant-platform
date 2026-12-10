@@ -30,10 +30,9 @@ class FeatureNotInPlanException extends HttpException
     public function render(Request $request): Response
     {
         if ($request->is('api/*') || $request->expectsJson()) {
-            return response()->json([
-                'error' => 'feature_not_in_plan',
-                'feature' => $this->feature->value,
-            ], Response::HTTP_FORBIDDEN);
+            return ApiException::respond(Response::HTTP_FORBIDDEN, 'feature_not_in_plan', __('The agency\'s plan does not include :feature.', [
+                'feature' => $this->feature->label(),
+            ]), ['feature' => $this->feature->value]);
         }
 
         return response()->view('tenant.feature-not-in-plan', [

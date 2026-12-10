@@ -42,31 +42,18 @@
 
                 <div class="mt-2 flex flex-wrap items-center gap-3">
                     @guest
-                        <flux:button :href="route('login')" variant="primary" icon:trailing="arrow-right" wire:navigate>
-                            {{ __('Sign in') }}
-                        </flux:button>
-
-                        <flux:button :href="route('admin.homepage')" variant="ghost" icon="shield-check" wire:navigate>
+                        <flux:button :href="route('admin.homepage')" variant="primary" icon="shield-check" wire:navigate>
                             {{ __('Super admin') }}
                         </flux:button>
+
+                        <flux:text>{{ __('Agency staff sign in on their agency\'s own address; customers book in their agency\'s app.') }}</flux:text>
                     @else
                         @if (auth()->user()->isSuperAdmin())
                             <flux:button :href="route('admin.dashboard')" variant="primary" icon="shield-check" wire:navigate>
                                 {{ __('Go to dashboard') }}
                             </flux:button>
-                        @elseif (auth()->user()->role->isTenantRole())
-                            {{--
-                                tenant.dashboard carries no domain constraint, so from the
-                                central host route() would return the central dashboard URL.
-                                Staff are sent to their agency's own login instead.
-                            --}}
-                            <flux:button :href="route('login')" variant="primary" icon:trailing="arrow-right" wire:navigate>
-                                {{ __('Go to your agency portal') }}
-                            </flux:button>
                         @else
-                            <flux:button :href="route('dashboard')" variant="primary" icon="home" wire:navigate>
-                                {{ __('Open your dashboard') }}
-                            </flux:button>
+                            <flux:text>{{ __('Agency staff sign in on their agency\'s own address; customers book in their agency\'s app.') }}</flux:text>
                         @endif
                     @endguest
                 </div>
@@ -75,7 +62,7 @@
             <section class="mt-20 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 @foreach ([
                     ['icon' => 'building-office-2', 'heading' => __('A database per agency'), 'text' => __('Every agency is provisioned with its own database and domain, so one agency can never read another\'s bookings.')],
-                    ['icon' => 'users', 'heading' => __('Separate portals per role'), 'text' => __('Platform staff, agency staff and customers each sign in through their own portal, enforced on every request.')],
+                    ['icon' => 'users', 'heading' => __('Separate portals per role'), 'text' => __('Platform staff and agency staff each sign in through their own portal, and customers through their agency\'s app, enforced on every request.')],
                     ['icon' => 'finger-print', 'heading' => __('Passkeys and two-factor'), 'text' => __('Passwords, passkeys, two-factor and password confirmation are all built in from the start.')],
                 ] as $feature)
                     <flux:card class="flex flex-col gap-3">

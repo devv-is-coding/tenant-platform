@@ -3,13 +3,16 @@
 namespace App\Services\Navigation;
 
 use App\Enums\BookingApprovalStatus;
+use App\Enums\ChatRequestStatus;
 use App\Enums\CustomerTransferStatus;
 use App\Enums\ItemStatus;
 use App\Enums\PlanChangeRequestStatus;
+use App\Enums\PlanFeature;
 use App\Enums\RefundStatus;
 use App\Enums\RestoreRequestStatus;
 use App\Models\AuditEvent;
 use App\Models\Booking;
+use App\Models\ChatRequest;
 use App\Models\CheckIn;
 use App\Models\CustomerTransfer;
 use App\Models\Item;
@@ -39,25 +42,27 @@ class NavigationMenu
     /**
      * The counts already asked for, by user and context.
      *
-     * @var array<string, array{bookings: int|null, decisions: int|null, requests: int|null}>
+     * @var array<string, array{bookings: int|null, chats: int|null, decisions: int|null, requests: int|null}>
      */
     private array $counts = [];
 
     /**
      * Get the counts the user's menu shows beside its sections, asked once
      * per user and context: the bookings and the other decisions waiting on
-     * an agency's Managers and Admin, or the requests waiting on the
-     * platform. A count the user is not shown is null.
+     * an agency's Managers and Admin, the chats waiting for staff to take
+     * them, or the requests waiting on the platform. A count the user is not
+     * shown is null.
      *
      * RenderedNavigation keys the finished menu by them, so a new request
      * shows at once even while the rest of the menu comes from the cache.
      *
-     * @return array{bookings: int|null, decisions: int|null, requests: int|null}
+     * @return array{bookings: int|null, chats: int|null, decisions: int|null, requests: int|null}
      */
     public function counts(?User $user, bool $tenantContext): array
     {
         return $this->counts[($user->id ?? 0).':'.(int) $tenantContext] ??= [
             'bookings' => $user !== null && $tenantContext ? $this->bookingsAwaitingDecision($user) : null,
+            'chats' => $user !== null && $tenantContext ? $this->waitingChatCount($user) : null,
             'decisions' => $user !== null && $tenantContext && $this->approvalLinks($user) !== [] ? $this->waitingDecisionCount($user) : null,
             'requests' => $user !== null && ! $tenantContext && $user->isSuperAdmin() ? $this->pendingRequestCount() : null,
         ];
@@ -200,9 +205,16 @@ class NavigationMenu
             ])])]
             : [];
 
+        // Every member of staff answers customers' chats (CP-16); closed ones
+        // stay readable on a plan without chat, so the link stays too.
+        $chats = $user->can('viewAny', ChatRequest::class)
+            ? [$this->section(__('Chats'), 'chat-bubble-left-right', route('tenant.chats'), 'tenant.chats', $this->counts($user, true)['chats'])]
+            : [];
+
         return [
             $this->section(__('Dashboard'), 'squares-2x2', route('tenant.dashboard'), 'tenant.dashboard'),
             ...$bookings,
+            ...$chats,
             ...$catalog,
             ...$reviews,
             ...$checkIn,
@@ -306,6 +318,21 @@ class NavigationMenu
     }
 
     /**
+     * Count the chats waiting for a member of staff to take one, shown beside
+     * Chats; none on a plan without chat, where nobody can take them.
+     */
+    private function waitingChatCount(User $user): ?int
+    {
+        $tenant = tenant();
+
+        if (! $tenant instanceof Tenant || ! $tenant->hasFeature(PlanFeature::Chat) || ! $user->can('viewAny', ChatRequest::class)) {
+            return null;
+        }
+
+        return ChatRequest::query()->where('status', ChatRequestStatus::Waiting)->count();
+    }
+
+    /**
      * Count the decisions waiting on the user, shown beside Approvals: the
      * listings sent for approval, the refunds asked for and the customers
      * asking to leave.
@@ -339,10 +366,10 @@ class NavigationMenu
      */
     private function platformSections(User $user): array
     {
+        // Only the super admin signs in on the platform's domain; customers use
+        // their agency's app, and staff their agency's own address.
         if (! $user->isSuperAdmin()) {
-            return [
-                $this->section(__('Dashboard'), 'home', route('dashboard'), 'dashboard'),
-            ];
+            return [];
         }
 
         // Every daily destination sits on the top bar (UI-4): agencies, billing,

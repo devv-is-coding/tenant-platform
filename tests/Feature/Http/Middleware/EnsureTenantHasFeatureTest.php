@@ -61,7 +61,8 @@ test('an agency whose tier includes the feature gets through, on the web and the
 test('a lower tier is refused on the API with a stable error the app can match', function () {
     callReviewsApiOn(tenantOnDomain(tier: PlanTier::Basic))
         ->assertForbidden()
-        ->assertExactJson(['error' => 'feature_not_in_plan', 'feature' => 'reviews']);
+        ->assertJsonPath('error.code', 'feature_not_in_plan')
+        ->assertJsonPath('error.feature', 'reviews');
 });
 
 test('a lower tier is shown on the web which tier has the feature, not a missing page', function () {
@@ -77,7 +78,7 @@ test('an agency with no live plan is refused every gated feature', function () {
     Subscription::factory()->for($tenant)->expired()->create(['tier' => PlanTier::Pro]);
 
     openReviewsAs($tenant)->assertForbidden()->assertSee('Your agency has no live plan.');
-    callReviewsApiOn($tenant)->assertForbidden()->assertJsonPath('error', 'feature_not_in_plan');
+    callReviewsApiOn($tenant)->assertForbidden()->assertJsonPath('error.code', 'feature_not_in_plan');
 });
 
 test('the @feature directive and the use-feature ability answer as the route does', function (?PlanTier $tier, bool $allowed) {

@@ -9,9 +9,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Sends a signed-in super admin to the admin dashboard.
  *
- * Guards the pages a super admin has no use for once signed in: the customer
- * dashboard, which an old bookmark may still open, and the admin homepage,
- * which exists to lead to the login.
+ * Guards the admin homepage, which exists to lead to the login and is of no
+ * use to a super admin who is already signed in.
  */
 class RedirectSuperAdminsToAdminDashboard
 {

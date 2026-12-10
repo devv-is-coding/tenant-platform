@@ -4,6 +4,7 @@ use App\Enums\PlanTier;
 use App\Enums\RefundStatus;
 use App\Enums\Role;
 use App\Models\Booking;
+use App\Models\ChatRequest;
 use App\Models\CustomerTransfer;
 use App\Models\Item;
 use App\Models\PlanChangeRequest;
@@ -85,15 +86,13 @@ test('super admins get the dashboard, audit log, agency directory, onboarding, r
         ->toContain(route('admin.restore-requests.index'))
         ->toContain(route('admin.plan-requests.index'))
         ->toContain(route('admin.plans.index'))
-        ->toContain(route('admin.invoices.overdue'))
-        ->not->toContain(route('dashboard'));
+        ->toContain(route('admin.invoices.overdue'));
 });
 
-test('every other central role gets the dashboard and never the console', function (Role $role) {
+test('every other central role never gets the console', function (Role $role) {
     $sections = navigationFor(User::factory()->role($role)->create());
 
     expect(navigationHrefs($sections))
-        ->toContain(route('dashboard'))
         ->not->toContain(route('admin.dashboard'))
         ->not->toContain(route('admin.audit.index'))
         ->not->toContain(route('admin.tenants.index'))
@@ -260,15 +259,14 @@ test('guests get no authenticated links', function () {
 
     expect(navigationHrefs($sections))
         ->toContain(route('home'))
-        ->not->toContain(route('dashboard'))
         ->not->toContain(route('admin.dashboard'))
         ->not->toContain(route('profile.edit'));
 });
 
 test('a section is marked current when its own route is active', function () {
-    get(route('dashboard'));
+    get(route('admin.dashboard'));
 
-    $sections = navigationFor(User::factory()->role(Role::Customer)->create());
+    $sections = navigationFor(User::factory()->superAdmin()->create());
 
     expect($sections[0]['current'])->toBeTrue();
 });
@@ -283,3 +281,17 @@ test('a dropdown is marked current when one of its links is active', function ()
         ->and(collect($settings['groups'][0]['links'])->firstWhere('label', __('Profile'))['current'])->toBeTrue()
         ->and(collect($settings['groups'][0]['links'])->firstWhere('label', __('Security'))['current'])->toBeFalse();
 });
+
+test('inside an agency, all staff get the chats, with how many customers wait when the plan has chat', function (?PlanTier $tier, ?int $count) {
+    $tenant = tenantOnDomain(tier: $tier);
+    tenancy()->initialize($tenant);
+    ChatRequest::factory()->count(2)->create();
+    ChatRequest::factory()->closed()->create();
+
+    $chats = collect(navigationFor(User::factory()->role(Role::Staff)->for($tenant)->create(), tenantContext: true))->firstWhere('label', 'Chats');
+
+    expect([$chats['href'], $chats['count']])->toBe([route('tenant.chats'), $count]);
+})->with([
+    'advanced' => [PlanTier::Advanced, 2],
+    'basic' => [PlanTier::Basic, null],
+]);

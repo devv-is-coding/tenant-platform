@@ -31,4 +31,19 @@ return [
         'user_agent' => 'TenantPlatform/1.0 (staff itinerary map)',
     ],
 
+    /*
+    | Firebase: customer sign-in (synced with our users table), agent chat in
+    | Firestore and the custom tokens staff sign in to it with. The server
+    | side uses the service account in FIREBASE_CREDENTIALS (config/firebase.php);
+    | `web` is the public web app config the staff chat inbox signs in with.
+    */
+    'firebase' => [
+        'project_id' => env('FIREBASE_PROJECT_ID'),
+        'web' => [
+            'api_key' => env('FIREBASE_WEB_API_KEY'),
+            'auth_domain' => env('FIREBASE_WEB_AUTH_DOMAIN'),
+            'app_id' => env('FIREBASE_WEB_APP_ID'),
+        ],
+    ],
+
 ];

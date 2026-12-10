@@ -18,7 +18,10 @@ return new class extends Migration
         Schema::table('users', function (Blueprint $table) {
             $table->string('username')->unique()->change();
 
-            $table->string('first_name')->after('email');
+            // The customer's Firebase Authentication user: accounts are kept in both
+            // places and synced (CustomerAccountSync). Staff have none.
+            $table->string('firebase_uid')->nullable()->unique()->after('email');
+            $table->string('first_name')->after('firebase_uid');
             $table->string('middle_name')->nullable()->after('first_name');
             $table->string('last_name')->after('middle_name');
             $table->string('contact_number', 20)->nullable()->after('last_name');
@@ -46,6 +49,7 @@ return new class extends Migration
             $table->dropForeign(['tenant_id']);
 
             $table->dropColumn([
+                'firebase_uid',
                 'first_name',
                 'middle_name',
                 'last_name',

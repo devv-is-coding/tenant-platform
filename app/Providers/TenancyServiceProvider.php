@@ -250,6 +250,14 @@ class TenancyServiceProvider extends ServiceProvider
                 Route::namespace(static::$controllerNamespace)
                     ->group(base_path('routes/tenant.php'));
             }
+
+            // The customer API: what the agency's own app talks to (CU-1).
+            if (file_exists(base_path('routes/tenant-api.php'))) {
+                Route::middleware('tenant-api')
+                    ->prefix('api/v1')
+                    ->name('api.v1.')
+                    ->group(base_path('routes/tenant-api.php'));
+            }
         });
     }
 }

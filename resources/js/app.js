@@ -22,4 +22,69 @@ document.addEventListener('alpine:init', () => {
             this.chart?.destroy();
         },
     }));
+
+    /*
+     * `chatThread`: one chat's messages on the staff inbox, read and sent
+     * through Firestore (resources/js/chat-inbox.js), imported on first use.
+     *
+     *     <div x-data="chatThread(@js(['config' => …, 'tokenUrl' => …, 'chatPath' => …]))">
+     *
+     * Give the element a wire:key per chat, so switching chats starts afresh.
+     */
+    window.Alpine.data('chatThread', (options) => ({
+        messages: [],
+        draft: '',
+        uid: null,
+        status: 'connecting',
+        sending: false,
+        chat: null,
+
+        async init() {
+            try {
+                const { openChat } = await import('./chat-inbox.js');
+
+                this.chat = await openChat(options, (messages) => {
+                    this.messages = messages;
+                    this.status = 'ready';
+                    this.$nextTick(() => this.$refs.messages?.scrollTo({ top: this.$refs.messages.scrollHeight }));
+                }, () => {
+                    this.status = 'failed';
+                });
+                this.uid = this.chat.uid;
+            } catch {
+                this.status = 'failed';
+            }
+        },
+
+        mine(message) {
+            return message.sender === this.uid;
+        },
+
+        time(message) {
+            return message.sentAt?.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) ?? '';
+        },
+
+        async send() {
+            const text = this.draft.trim();
+
+            if (text === '' || this.sending || !this.chat) {
+                return;
+            }
+
+            this.sending = true;
+
+            try {
+                await this.chat.send(text);
+                this.draft = '';
+            } catch {
+                this.status = 'unsent';
+            } finally {
+                this.sending = false;
+            }
+        },
+
+        destroy() {
+            this.chat?.close();
+        },
+    }));
 });

@@ -7,8 +7,8 @@ namespace App\Enums;
  *
  * The first twelve are the types the legacy actually sent, ported one for one.
  * The legacy stored them as a varchar, and the column had accumulated typos
- * and junk values alongside the real ones. The last four are the capstone's
- * types the legacy never sent (CP-9).
+ * and junk values alongside the real ones. Then the four capstone
+ * types the legacy never sent (CP-9), and a customer asking to chat (CP-16).
  *
  * Every type fires from a domain event rather than from UI code, and any money
  * in a body is formatted through Money - the legacy shipped a notification
@@ -32,6 +32,7 @@ enum NotificationType: int
     case PaymentFailed = 14;
     case PasswordChanged = 15;
     case InvoiceSent = 16;
+    case ChatRequested = 17;
 
     /**
      * Get the human-readable label for the type.
@@ -55,6 +56,7 @@ enum NotificationType: int
             self::PaymentFailed => __('Payment failed'),
             self::PasswordChanged => __('Password changed'),
             self::InvoiceSent => __('Invoice sent'),
+            self::ChatRequested => __('Chat requested'),
         };
     }
 }

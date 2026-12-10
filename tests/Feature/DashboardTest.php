@@ -6,17 +6,8 @@ use App\Models\User;
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
 
-test('guests are redirected to the login page', function () {
-    $response = get(route('dashboard'));
-    $response->assertRedirect(route('login'));
-});
-
-test('authenticated users can visit the dashboard', function () {
-    $user = User::factory()->create();
-    actingAs($user);
-
-    $response = get(route('dashboard'));
-    $response->assertOk();
+test('the customer dashboard is gone: customers use their agency\'s app', function () {
+    get('/dashboard')->assertNotFound();
 });
 
 test('the console navigation is shown to super admins only', function () {
@@ -26,7 +17,7 @@ test('the console navigation is shown to super admins only', function () {
         ->assertSee(route('admin.tenants.create'));
 
     actingAs(User::factory()->role(Role::Customer)->create())
-        ->get(route('dashboard'))
+        ->get(route('profile.edit'))
         ->assertOk()
         ->assertDontSee(route('admin.tenants.create'))
         ->assertDontSee(route('admin.dashboard'));

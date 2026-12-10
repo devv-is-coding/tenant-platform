@@ -1,0 +1,210 @@
+<?php
+
+use App\Enums\ChatRequestStatus;
+use App\Enums\PlanTier;
+use App\Enums\Role;
+use App\Jobs\SyncChatHeader;
+use App\Models\ChatRequest;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Support\Facades\Bus;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+
+use function Pest\Laravel\actingAs;
+
+/**
+ * Open the agency's chat inbox as the user, from within the agency, with the
+ * header sync held back.
+ */
+function chatInbox(Tenant $tenant, User $user): Testable
+{
+    Bus::fake([SyncChatHeader::class]);
+    tenancy()->initialize($tenant);
+
+    return Livewire::actingAs($user)->test('pages::tenant.chats');
+}
+
+/**
+ * A customer of the agency with the given first and last name and no middle name.
+ */
+function chatCustomer(Tenant $tenant, string $name): User
+{
+    [$first, $last] = explode(' ', $name);
+
+    return User::factory()->role(Role::Customer)->for($tenant)->create(['first_name' => $first, 'middle_name' => null, 'last_name' => $last]);
+}
+
+/**
+ * A customer of the agency waiting to chat. Call inside the agency.
+ */
+function waitingChat(Tenant $tenant, string $name = 'Maria Santos', string $message = 'Is the pier pickup included?'): ChatRequest
+{
+    return ChatRequest::factory()->for(chatCustomer($tenant, $name), 'customer')->create(['opening_message' => $message]);
+}
+
+test('staff open the chat inbox on the agency\'s domain; customers are refused', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+
+    actingAs(User::factory()->role(Role::Staff)->for($tenant)->create())
+        ->get("http://{$tenant->id}.localhost/chats")
+        ->assertOk()
+        ->assertSee('Chats');
+
+    tenancy()->end();
+
+    actingAs(User::factory()->role(Role::Customer)->for($tenant)->create())
+        ->get("http://{$tenant->id}.localhost/chats")
+        ->assertForbidden();
+});
+
+test('chats are listed as waiting, mine and closed', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $colleague = User::factory()->role(Role::Staff)->for($tenant)->create();
+    tenancy()->initialize($tenant);
+    waitingChat($tenant, 'Maria Santos', 'Is the pier pickup included?');
+    waitingChat($tenant, 'Ana Reyes', 'Can I bring my dog?');
+    ChatRequest::factory()->acceptedBy($staff)->for(chatCustomer($tenant, 'Jun Cruz'), 'customer')->create();
+    ChatRequest::factory()->acceptedBy($colleague)->for(chatCustomer($tenant, 'Lea Tan'), 'customer')->create();
+    ChatRequest::factory()->acceptedBy($staff)->closed()->for(chatCustomer($tenant, 'Rico Lim'), 'customer')->create();
+
+    chatInbox($tenant, $staff)
+        ->assertSeeInOrder(['Waiting (2)', 'Maria Santos', 'Is the pier pickup included?', 'Ana Reyes', 'Mine (1)', 'Jun Cruz', 'Closed', 'Rico Lim'])
+        ->assertDontSee('Lea Tan');
+});
+
+test('accepting a waiting chat makes it mine', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    tenancy()->initialize($tenant);
+    $chat = waitingChat($tenant);
+
+    chatInbox($tenant, $staff)
+        ->call('accept', $chat->public_id)
+        ->assertHasNoErrors()
+        ->assertSet('chat', $chat->public_id)
+        ->assertSeeInOrder(['Waiting (0)', 'Mine (1)', 'Maria Santos'])
+        ->assertSee('accepted by you');
+
+    expect($chat->fresh())
+        ->status->toBe(ChatRequestStatus::Active)
+        ->accepted_by->toBe($staff->id);
+    Bus::assertDispatched(SyncChatHeader::class);
+});
+
+test('a chat a colleague already took cannot be accepted', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $colleague = User::factory()->role(Role::Staff)->for($tenant)->create();
+    tenancy()->initialize($tenant);
+    $chat = ChatRequest::factory()->acceptedBy($colleague)->create();
+
+    chatInbox($tenant, $staff)->call('accept', $chat->public_id)->assertForbidden();
+
+    expect($chat->fresh()?->accepted_by)->toBe($colleague->id);
+});
+
+test('when two take a chat at once, the second is told someone else took it', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $colleague = User::factory()->role(Role::Staff)->for($tenant)->create();
+    tenancy()->initialize($tenant);
+    $chat = waitingChat($tenant);
+    $inbox = chatInbox($tenant, $staff);
+
+    // The colleague's accept lands just after this one reads the chat as waiting.
+    $raced = false;
+    ChatRequest::retrieved(function (ChatRequest $read) use (&$raced, $colleague): void {
+        if (! $raced && $read->status === ChatRequestStatus::Waiting) {
+            $raced = true;
+            ChatRequest::query()->whereKey($read->id)->update(['status' => ChatRequestStatus::Active, 'accepted_by' => $colleague->id, 'accepted_at' => now()]);
+        }
+    });
+
+    $inbox->call('accept', $chat->public_id)
+        ->assertHasErrors('chat')
+        ->assertSee('Someone else took this chat.');
+
+    expect($chat->fresh()?->accepted_by)->toBe($colleague->id);
+});
+
+test('the member of staff who took a chat ends it, and it moves to closed', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    tenancy()->initialize($tenant);
+    $chat = ChatRequest::factory()->acceptedBy($staff)->for(chatCustomer($tenant, 'Maria Santos'), 'customer')->create();
+
+    chatInbox($tenant, $staff)
+        ->call('open', $chat->public_id)
+        ->assertSee('data-test="close-chat"', false)
+        ->call('close')
+        ->assertHasNoErrors()
+        ->assertSeeInOrder(['Mine (0)', 'Closed', 'Maria Santos'])
+        ->assertDontSee('data-test="close-chat"', false);
+
+    expect($chat->fresh())
+        ->status->toBe(ChatRequestStatus::Closed)
+        ->closed_by->toBe($staff->id);
+});
+
+test('without the firebase web settings the pane says chat is not set up yet', function () {
+    config(['services.firebase.web.api_key' => null]);
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    tenancy()->initialize($tenant);
+    $chat = ChatRequest::factory()->acceptedBy($staff)->create();
+
+    chatInbox($tenant, $staff)
+        ->call('open', $chat->public_id)
+        ->assertSee('Chat is not set up yet')
+        ->assertDontSee('Type a reply…');
+});
+
+test('with the firebase web settings the one who took the chat can reply; a colleague only reads', function () {
+    config([
+        'services.firebase.project_id' => 'demo-project',
+        'services.firebase.web.api_key' => 'web-key',
+        'services.firebase.web.auth_domain' => 'demo-project.firebaseapp.com',
+        'services.firebase.web.app_id' => '1:123:web:abc',
+    ]);
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create(['first_name' => 'Jose', 'middle_name' => null, 'last_name' => 'Rizal']);
+    $colleague = User::factory()->role(Role::Staff)->for($tenant)->create();
+    tenancy()->initialize($tenant);
+    $chat = ChatRequest::factory()->acceptedBy($staff)->create();
+
+    chatInbox($tenant, $staff)
+        ->call('open', $chat->public_id)
+        ->assertSee('Type a reply…')
+        ->assertSee($chat->public_id);
+
+    chatInbox($tenant, $colleague)
+        ->call('open', $chat->public_id)
+        ->assertDontSee('Type a reply…')
+        ->assertSee('Only Jose Rizal can reply in this chat.');
+});
+
+test('below advanced new chats cannot be taken, but ended ones stay readable and an open one can be closed', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    tenancy()->initialize($tenant);
+    $waiting = waitingChat($tenant);
+    $closed = ChatRequest::factory()->acceptedBy($staff)->closed()->create(['opening_message' => 'Thanks for the help last week']);
+    $open = ChatRequest::factory()->acceptedBy($staff)->create();
+
+    chatInbox($tenant, $staff)
+        ->assertSee('You can read and end chats, but not take new ones.')
+        ->call('open', $closed->public_id)
+        ->assertSee('Thanks for the help last week')
+        ->call('accept', $waiting->public_id)
+        ->assertForbidden();
+
+    chatInbox($tenant, $staff)
+        ->call('open', $open->public_id)
+        ->call('close')
+        ->assertHasNoErrors();
+
+    expect($waiting->fresh()?->status)->toBe(ChatRequestStatus::Waiting)
+        ->and($open->fresh()?->status)->toBe(ChatRequestStatus::Closed);
+});

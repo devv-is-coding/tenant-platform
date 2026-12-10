@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\PlanFeature;
 use App\Models\Booking;
+use App\Models\ChatRequest;
 use App\Models\CustomerTransfer;
 use App\Models\InventoryBatch;
 use App\Models\Item;
@@ -24,22 +25,28 @@ use App\Models\SubscriptionPayment;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Firebase\FirebaseAccounts;
+use App\Services\Firebase\KreaitFirebaseAccounts;
 use App\Services\Plans\PlanFeatureMatrix;
 use App\Services\Storage\ImageKitAdapter;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Filesystem\FilesystemManager;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Kreait\Firebase\Contract\Auth as FirebaseAuth;
 use Laravel\Cashier\Cashier;
 use Laravel\Passkeys\Passkeys;
 use Laravel\Sanctum\Sanctum;
@@ -61,6 +68,12 @@ class AppServiceProvider extends ServiceProvider
         // own webhook replaces it (routes/api.php); nothing here uses
         // Cashier's subscriptions, so its payment page is not needed either.
         Cashier::ignoreRoutes();
+
+        // Every Firebase call goes through this gateway; the SDK is built on
+        // first use, so an environment with no credentials still boots.
+        $this->app->singleton(FirebaseAccounts::class, fn (Application $app): FirebaseAccounts => new KreaitFirebaseAccounts(
+            fn (): FirebaseAuth => $app->make(FirebaseAuth::class),
+        ));
     }
 
     /**
@@ -74,6 +87,20 @@ class AppServiceProvider extends ServiceProvider
         $this->configureMorphMap();
         $this->configurePlanFeatureGates();
         $this->configureComponentCompilation();
+        $this->configureApiRateLimiting();
+    }
+
+    /**
+     * The customer API's rate limits (CU-1): signing in and signing up by the
+     * caller's address, everything else by the signed-in customer.
+     */
+    protected function configureApiRateLimiting(): void
+    {
+        RateLimiter::for('api-auth', fn (Request $request): Limit => Limit::perMinute(10)->by('api-auth|'.$request->ip()));
+
+        RateLimiter::for('api', fn (Request $request): Limit => Limit::perMinute(60)->by(
+            $request->user() instanceof User ? 'api|user:'.$request->user()->id : 'api|ip:'.$request->ip(),
+        ));
     }
 
     /**
@@ -130,6 +157,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Relation::enforceMorphMap([
             'booking' => Booking::class,
+            'chat_request' => ChatRequest::class,
             'customer_transfer' => CustomerTransfer::class,
             'inventory_batch' => InventoryBatch::class,
             'item' => Item::class,

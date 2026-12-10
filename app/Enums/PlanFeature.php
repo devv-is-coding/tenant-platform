@@ -55,6 +55,9 @@ enum PlanFeature: string
     /** Reviews and wishlists, with moderation. Enforced in TM-4 and CU-8. */
     case Reviews = 'reviews';
 
+    /** Chat with an agent, and the AI assistant's facts about the agency. Enforced in CP-16's chat API, staff inbox and assistant context; reading closed chats is never gated. */
+    case Chat = 'chat';
+
     /** CSV export of bookings and payments. Not on the roadmap yet: wired by its own TODO item. */
     case CsvExport = 'csv_export';
 
@@ -97,6 +100,7 @@ enum PlanFeature: string
             self::StripeRefunds => __('Card refunds'),
             self::ItineraryMap => __('Itinerary map'),
             self::Reviews => __('Reviews & wishlist'),
+            self::Chat => __('Chat with customers'),
             self::CsvExport => __('CSV export'),
             self::WhiteLabel => __('Full white-label'),
             self::Analytics => __('Analytics'),
@@ -126,6 +130,7 @@ enum PlanFeature: string
             self::StripeRefunds => __('Card payments refunded through Stripe.'),
             self::ItineraryMap => __('Each tour\'s stops on a map.'),
             self::Reviews => __('Customer reviews and wishlists, with moderation.'),
+            self::Chat => __('Customers chat with an agent, and ask the app\'s assistant.'),
             self::CsvExport => __('Bookings and payments as a spreadsheet.'),
             self::WhiteLabel => __('No "Powered by", and a custom splash screen and font.'),
             self::Analytics => __('Revenue trend, occupancy, top listings and booking lead time.'),
@@ -147,7 +152,7 @@ enum PlanFeature: string
             self::Notifications, self::Team, self::AuditLog, self::QrCheckIn => PlanTier::Basic,
 
             self::StripePayments, self::StripeRefunds, self::ItineraryMap,
-            self::Reviews, self::CsvExport, self::WhiteLabel => PlanTier::Advanced,
+            self::Reviews, self::Chat, self::CsvExport, self::WhiteLabel => PlanTier::Advanced,
 
             self::Analytics, self::WeeklyReport, self::Promotions, self::Broadcasts,
             self::MultilingualListings, self::PriorityRestore => PlanTier::Pro,
