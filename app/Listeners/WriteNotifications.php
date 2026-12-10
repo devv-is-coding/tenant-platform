@@ -10,6 +10,7 @@ use App\Events\BookingApproved;
 use App\Events\BookingCancelled;
 use App\Events\BookingCreated;
 use App\Events\BookingRejected;
+use App\Events\ChatRequested;
 use App\Events\CustomerRegistered;
 use App\Events\InvoiceSent;
 use App\Events\ListingDecided;
@@ -27,6 +28,7 @@ use App\Models\Notification;
 use App\Models\Refund;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 /**
  * Turns the agency's domain events into its in-app feed: all twelve legacy
@@ -226,6 +228,21 @@ class WriteNotifications
      * The user hears that their password changed, in case it was not them
      * (CP-9, as in the capstone).
      */
+    /**
+     * A customer asking to chat goes to all the agency's active staff: any
+     * of them can take it.
+     */
+    public function handleChatRequested(ChatRequested $event): void
+    {
+        $chat = $event->chat;
+        $customer = User::query()->find($chat->customer_id);
+
+        $this->notify($this->staff(), NotificationType::ChatRequested, __(':customer wants to chat: “:message”', [
+            'customer' => $customer->full_name ?? __('A customer'),
+            'message' => Str::limit($chat->opening_message, 120),
+        ]), $chat);
+    }
+
     public function handlePasswordChanged(PasswordChanged $event): void
     {
         $this->notify([$event->user->id], NotificationType::PasswordChanged, __('Your password was changed. If this was not you, contact the agency.'), $event->user);

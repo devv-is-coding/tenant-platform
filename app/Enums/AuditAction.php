@@ -141,6 +141,11 @@ enum AuditAction: string
 
     case CheckInRecorded = 'checkin.recorded';
 
+    case ChatRequested = 'chat.requested';
+    case ChatAccepted = 'chat.accepted';
+    case ChatClosed = 'chat.closed';
+    case ChatCancelled = 'chat.cancelled';
+
     /**
      * Get the human-readable label for the action.
      *

@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\PlanFeature;
 use App\Models\Booking;
+use App\Models\ChatRequest;
 use App\Models\CustomerTransfer;
 use App\Models\InventoryBatch;
 use App\Models\Item;
@@ -156,6 +157,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Relation::enforceMorphMap([
             'booking' => Booking::class,
+            'chat_request' => ChatRequest::class,
             'customer_transfer' => CustomerTransfer::class,
             'inventory_batch' => InventoryBatch::class,
             'item' => Item::class,
