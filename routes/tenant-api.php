@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Enums\PlanFeature;
+use App\Http\Controllers\Api\V1\AssistantContextController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\ChatRequestController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Middleware\EnsureTenantHasFeature;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -30,6 +34,11 @@ Route::middleware('throttle:api-auth')->prefix('auth')->name('auth.')->controlle
     Route::post('forgot-password', 'forgotPassword')->name('forgot-password');
 });
 
+// What the app's assistant answers from: anyone using the app, signed in or not.
+Route::get('assistant/context', AssistantContextController::class)
+    ->middleware(['throttle:api', EnsureTenantHasFeature::using(PlanFeature::Chat)])
+    ->name('assistant.context');
+
 Route::middleware(['auth:sanctum', 'customer', 'throttle:api'])->group(function () {
     Route::controller(MeController::class)->group(function () {
         Route::get('me', 'show')->name('me.show');
@@ -42,4 +51,13 @@ Route::middleware(['auth:sanctum', 'customer', 'throttle:api'])->group(function 
 
     Route::get('auth/sessions', [DeviceController::class, 'index'])->name('auth.sessions');
     Route::post('auth/logout-all', [DeviceController::class, 'logoutOthers'])->name('auth.logout-all');
+
+    // Asking for a chat needs the plan; seeing, cancelling and closing one
+    // does not, so a chat still open when the agency moves down a tier can end.
+    Route::prefix('chat-requests')->name('chat-requests.')->controller(ChatRequestController::class)->group(function () {
+        Route::get('current', 'current')->name('current');
+        Route::post('/', 'store')->middleware(EnsureTenantHasFeature::using(PlanFeature::Chat))->name('store');
+        Route::delete('{chat}', 'destroy')->name('destroy');
+        Route::post('{chat}/close', 'close')->name('close');
+    });
 });
