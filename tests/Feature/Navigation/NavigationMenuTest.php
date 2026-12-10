@@ -4,6 +4,7 @@ use App\Enums\PlanTier;
 use App\Enums\RefundStatus;
 use App\Enums\Role;
 use App\Models\Booking;
+use App\Models\ChatRequest;
 use App\Models\CustomerTransfer;
 use App\Models\Item;
 use App\Models\PlanChangeRequest;
@@ -280,3 +281,17 @@ test('a dropdown is marked current when one of its links is active', function ()
         ->and(collect($settings['groups'][0]['links'])->firstWhere('label', __('Profile'))['current'])->toBeTrue()
         ->and(collect($settings['groups'][0]['links'])->firstWhere('label', __('Security'))['current'])->toBeFalse();
 });
+
+test('inside an agency, all staff get the chats, with how many customers wait when the plan has chat', function (?PlanTier $tier, ?int $count) {
+    $tenant = tenantOnDomain(tier: $tier);
+    tenancy()->initialize($tenant);
+    ChatRequest::factory()->count(2)->create();
+    ChatRequest::factory()->closed()->create();
+
+    $chats = collect(navigationFor(User::factory()->role(Role::Staff)->for($tenant)->create(), tenantContext: true))->firstWhere('label', 'Chats');
+
+    expect([$chats['href'], $chats['count']])->toBe([route('tenant.chats'), $count]);
+})->with([
+    'advanced' => [PlanTier::Advanced, 2],
+    'basic' => [PlanTier::Basic, null],
+]);
