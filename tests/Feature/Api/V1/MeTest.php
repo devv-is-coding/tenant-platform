@@ -1,8 +1,10 @@
 <?php
 
 use App\Enums\AuditAction;
+use App\Enums\ChatRequestStatus;
 use App\Enums\Role;
 use App\Models\AuditEvent;
+use App\Models\ChatRequest;
 use App\Models\PersonalAccessToken;
 use App\Models\Tenant;
 use App\Models\User;
@@ -176,4 +178,15 @@ test('the account is deleted even when firebase cannot be reached', function () 
     callApi($agency, 'DELETE', 'me', token: $token)->assertNoContent();
 
     expect($customer->refresh()->trashed())->toBeTrue();
+});
+
+test('deleting the account ends a chat left open with the agency', function () {
+    [, $agency, , $customer, $token] = signedInMaria();
+    $chat = withinTenant($agency, fn () => ChatRequest::factory()->create(['customer_id' => $customer->id]));
+
+    callApi($agency, 'DELETE', 'me', token: $token)->assertNoContent();
+
+    expect(withinTenant($agency, fn () => $chat->refresh()))
+        ->status->toBe(ChatRequestStatus::Closed)
+        ->open_for_customer_id->toBeNull();
 });
