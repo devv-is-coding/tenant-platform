@@ -1,7 +1,10 @@
 <?php
 
+use App\Enums\AuditAction;
 use App\Enums\InventoryBatchReason;
+use App\Enums\ItemStatus;
 use App\Enums\Role;
+use App\Models\AuditEvent;
 use App\Models\HotelProfile;
 use App\Models\InventoryBatch;
 use App\Models\Item;
@@ -68,6 +71,38 @@ test('every seeded catalog row obeys the models\' own rules, and its media are o
     });
 });
 
+test('every agency seeds a listing in each status, with the history that led to it', function () {
+    seed(DatabaseSeeder::class);
+
+    $trailOf = [
+        ItemStatus::Draft->value => [AuditAction::ItemCreated],
+        ItemStatus::Pending->value => [AuditAction::ItemCreated, AuditAction::ItemSubmitted],
+        ItemStatus::Approved->value => [AuditAction::ItemCreated, AuditAction::ItemSubmitted, AuditAction::ItemApproved],
+        ItemStatus::Rejected->value => [AuditAction::ItemCreated, AuditAction::ItemSubmitted, AuditAction::ItemRejected],
+        ItemStatus::Published->value => [AuditAction::ItemCreated, AuditAction::ItemSubmitted, AuditAction::ItemApproved, AuditAction::ItemPublished],
+    ];
+
+    Tenant::query()->each(function (Tenant $tenant) use ($trailOf): void {
+        withinTenant($tenant, function () use ($tenant, $trailOf): void {
+            $items = Item::query()->get();
+
+            expect($items->map(fn (Item $item): int => $item->item_status->value)->unique()->sort()->values()->all())
+                ->toBe(array_keys($trailOf), "{$tenant->id} lacks a listing in some status");
+
+            foreach ($items as $item) {
+                $trail = AuditEvent::query()
+                    ->where('subject_type', 'item')
+                    ->where('subject_id', $item->id)
+                    ->orderBy('created_at')
+                    ->pluck('action')
+                    ->all();
+
+                expect($trail)->toBe($trailOf[$item->item_status->value], "{$tenant->id}'s {$item->name} has the wrong history");
+            }
+        });
+    });
+});
+
 test('every seeded photo is a real image on the agency\'s disk, described for screen readers', function () {
     seed(DatabaseSeeder::class);
 
@@ -105,6 +140,9 @@ test('every seeded option that tracks stock opens with one InitialStock batch, a
         'In-person appointment' => 0,
         'Per person' => 15,
         'Single Room' => 4,
+        'Boat seat' => 12,
+        'Tourist stream' => 0,
+        'Business visitor stream' => 0,
     ]);
 
     expect($seeded['reasons'])->toBe([InventoryBatchReason::InitialStock]);

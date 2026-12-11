@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Concerns\RunsInTenant;
+use App\Enums\AuditAction;
 use App\Enums\AvailabilityMode;
 use App\Enums\InventoryBatchReason;
 use App\Enums\ItemStatus;
@@ -25,6 +26,11 @@ class CatalogSeeder extends Seeder
      * Seed each tenant's catalog: items, their typed profiles, itinerary stops,
      * media and options, plus the opening inventory batch for every option that
      * tracks stock.
+     *
+     * Every agency gets a listing in each status, so each screen of the approval
+     * flow has one to show: a draft still being written (its photo not yet
+     * featured), one waiting for a decision, one approved but not yet on sale,
+     * one sent back, and the ones on sale.
      *
      * Run TenantSeeder and UserSeeder first - items are attributed to a tenant's
      * seeded staff and manager.
@@ -51,12 +57,15 @@ class CatalogSeeder extends Seeder
     private function seedItem(array $item, ?int $staffId, ?int $managerId): void
     {
         $now = now();
-        $createdAt = $now->copy()->subDays(30);
-        $submittedAt = $now->copy()->subDays(20);
-        $approvedAt = $now->copy()->subDays(15);
-        $publishedAt = $now->copy()->subDays(14);
+        $at = [
+            'created' => $now->copy()->subDays(30),
+            'submitted' => $now->copy()->subDays(20),
+            'decided' => $now->copy()->subDays(15),
+            'published' => $now->copy()->subDays(14),
+        ];
 
         $status = $item['status'];
+        $approved = in_array($status, [ItemStatus::Approved, ItemStatus::Published], true);
 
         $itemId = DB::table('items')->insertGetId([
             'item_type' => $item['type']->value,
@@ -65,18 +74,18 @@ class CatalogSeeder extends Seeder
             'description' => $item['description'],
             'item_status' => $status->value,
             'rejection_reason' => $status === ItemStatus::Rejected ? $item['rejection_reason'] : null,
-            'submitted_at' => $submittedAt,
-            'approved_at' => $status === ItemStatus::Published ? $approvedAt : null,
-            'rejected_at' => $status === ItemStatus::Rejected ? $approvedAt : null,
-            'published_at' => $status === ItemStatus::Published ? $publishedAt : null,
+            'submitted_at' => $status === ItemStatus::Draft ? null : $at['submitted'],
+            'approved_at' => $approved ? $at['decided'] : null,
+            'rejected_at' => $status === ItemStatus::Rejected ? $at['decided'] : null,
+            'published_at' => $status === ItemStatus::Published ? $at['published'] : null,
             'created_by' => $staffId,
-            'approved_by' => in_array($status, [ItemStatus::Published, ItemStatus::Rejected], true) ? $managerId : null,
+            'approved_by' => $approved || $status === ItemStatus::Rejected ? $managerId : null,
             'is_active' => true,
-            'created_at' => $createdAt,
-            'updated_at' => $publishedAt,
+            'created_at' => $at['created'],
+            'updated_at' => $this->lastChangedAt($status, $at),
         ]);
 
-        $this->seedAuditTrail($itemId, $status, $staffId, $managerId, $submittedAt, $approvedAt, $publishedAt);
+        $this->seedAuditTrail($itemId, $status, $staffId, $managerId, $at);
         $this->seedProfile($itemId, $item);
 
         if ($item['type'] === ItemType::Tour) {
@@ -87,56 +96,58 @@ class CatalogSeeder extends Seeder
         $this->seedOptions($itemId, $item['options'], $staffId);
     }
 
-    private function seedAuditTrail(
-        int $itemId,
-        ItemStatus $status,
-        ?int $staffId,
-        ?int $managerId,
-        CarbonInterface $submittedAt,
-        CarbonInterface $approvedAt,
-        CarbonInterface $publishedAt,
-    ): void {
-        $rows = [
-            [
-                'actor_id' => $staffId,
-                'actor_role' => Role::Staff->value,
-                'action' => 'item.submitted',
-                'subject_type' => 'item',
-                'subject_id' => $itemId,
-                'changes' => null,
-                'created_at' => $submittedAt,
-            ],
+    /**
+     * When a listing in this status last changed: the last step of its history.
+     *
+     * @param  array{created: CarbonInterface, submitted: CarbonInterface, decided: CarbonInterface, published: CarbonInterface}  $at
+     */
+    private function lastChangedAt(ItemStatus $status, array $at): CarbonInterface
+    {
+        return match ($status) {
+            ItemStatus::Draft => $at['created'],
+            ItemStatus::Pending => $at['submitted'],
+            ItemStatus::Approved, ItemStatus::Rejected => $at['decided'],
+            ItemStatus::Published => $at['published'],
+        };
+    }
+
+    /**
+     * The listing's history up to its seeded status, as the listing page's
+     * Record shows it: written by staff, then sent, then decided by the
+     * manager, then (once approved) put on sale.
+     *
+     * @param  array{created: CarbonInterface, submitted: CarbonInterface, decided: CarbonInterface, published: CarbonInterface}  $at
+     */
+    private function seedAuditTrail(int $itemId, ItemStatus $status, ?int $staffId, ?int $managerId, array $at): void
+    {
+        $event = fn (AuditAction $action, ?int $actorId, Role $role, CarbonInterface $when, ?string $changes = null): array => [
+            'actor_id' => $actorId,
+            'actor_role' => $role->value,
+            'action' => $action->value,
+            'subject_type' => 'item',
+            'subject_id' => $itemId,
+            'changes' => $changes,
+            'created_at' => $when,
         ];
 
+        $rows = [$event(AuditAction::ItemCreated, $staffId, Role::Staff, $at['created'])];
+
+        if ($status !== ItemStatus::Draft) {
+            $rows[] = $event(AuditAction::ItemSubmitted, $staffId, Role::Staff, $at['submitted']);
+        }
+
+        if (in_array($status, [ItemStatus::Approved, ItemStatus::Published], true)) {
+            $rows[] = $event(AuditAction::ItemApproved, $managerId, Role::Manager, $at['decided']);
+        }
+
         if ($status === ItemStatus::Published) {
-            $rows[] = [
-                'actor_id' => $managerId,
-                'actor_role' => Role::Manager->value,
-                'action' => 'item.approved',
-                'subject_type' => 'item',
-                'subject_id' => $itemId,
-                'changes' => null,
-                'created_at' => $approvedAt,
-            ];
-            $rows[] = [
-                'actor_id' => $managerId,
-                'actor_role' => Role::Manager->value,
-                'action' => 'item.published',
-                'subject_type' => 'item',
-                'subject_id' => $itemId,
-                'changes' => null,
-                'created_at' => $publishedAt,
-            ];
-        } elseif ($status === ItemStatus::Rejected) {
-            $rows[] = [
-                'actor_id' => $managerId,
-                'actor_role' => Role::Manager->value,
-                'action' => 'item.rejected',
-                'subject_type' => 'item',
-                'subject_id' => $itemId,
-                'changes' => json_encode(['item_status' => ['old' => ItemStatus::Pending->value, 'new' => ItemStatus::Rejected->value]]),
-                'created_at' => $approvedAt,
-            ];
+            $rows[] = $event(AuditAction::ItemPublished, $managerId, Role::Manager, $at['published']);
+        }
+
+        if ($status === ItemStatus::Rejected) {
+            $rows[] = $event(AuditAction::ItemRejected, $managerId, Role::Manager, $at['decided'], (string) json_encode(
+                ['item_status' => ['old' => ItemStatus::Pending->value, 'new' => ItemStatus::Rejected->value]],
+            ));
         }
 
         DB::table('audit_events')->insert($rows);
@@ -411,6 +422,52 @@ class CatalogSeeder extends Seeder
                     ['name' => 'Single Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 8000, 'min_nights' => 1, 'max_nights' => 14, 'batch_quantity' => 4],
                 ],
             ],
+            [
+                'type' => ItemType::Tour,
+                'name' => 'Manjuyod Sandbar & Dolphin Watching',
+                'slug' => 'manjuyod-sandbar',
+                'description' => 'An early boat out of Bais to watch spinner dolphins, then a swim on the Manjuyod white sandbar at low tide.',
+                'status' => ItemStatus::Draft,
+                'profile' => [
+                    'max_adults' => 8,
+                    'max_kids' => 4,
+                    'baggage_allowance_kg' => null,
+                    'meeting_point' => 'Bais City Port',
+                    'inclusions' => ['Boat transfers', 'Lunch on the sandbar', 'Life vests'],
+                    'departs_on' => '2027-02-13',
+                    'returns_on' => '2027-02-13',
+                ],
+                'stops' => [
+                    ['sequence' => 1, 'location' => 'Manjuyod Sandbar', 'country_code' => 'PH', 'starts_on' => '2027-02-13', 'ends_on' => '2027-02-13', 'latitude' => 9.684400, 'longitude' => 123.155800],
+                ],
+                'media' => [
+                    ['path' => 'items/manjuyod-sandbar/dolphins.jpg', 'file_name' => 'dolphins.jpg', 'featured' => false, 'description' => 'A spinner dolphin leaping clear of the water'],
+                ],
+                'options' => [
+                    ['name' => 'Boat seat', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 129900, 'batch_quantity' => 12],
+                ],
+            ],
+            [
+                'type' => ItemType::Visa,
+                'name' => 'Australia Visitor Visa',
+                'slug' => 'australia-visitor-visa',
+                'description' => 'Visitor visa (subclass 600) applications for Australia, lodged and tracked by our visa desk.',
+                'status' => ItemStatus::Approved,
+                'profile' => [
+                    'processing_days_min' => 20,
+                    'processing_days_max' => 35,
+                    'validity_days' => 365,
+                    'requirements' => ['Valid passport (6+ months)', 'Bank statements for the last 6 months', 'Certificate of employment', 'Travel itinerary'],
+                ],
+                'stops' => [],
+                'media' => [
+                    ['path' => 'items/australia-visitor-visa/sydney-harbour.jpg', 'file_name' => 'sydney-harbour.jpg', 'featured' => true, 'description' => 'The Sydney Opera House lit up on the harbour at night'],
+                ],
+                'options' => [
+                    ['name' => 'Tourist stream', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 89900],
+                    ['name' => 'Business visitor stream', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 119900],
+                ],
+            ],
         ];
     }
 
@@ -535,6 +592,51 @@ class CatalogSeeder extends Seeder
                 'media' => [],
                 'options' => [
                     ['name' => 'Single Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 7500, 'min_nights' => 1, 'max_nights' => 14, 'batch_quantity' => 3],
+                ],
+            ],
+            [
+                'type' => ItemType::Hotel,
+                'name' => 'Malatapay Homestay',
+                'slug' => 'malatapay-homestay',
+                'description' => 'Two family rooms in a bamboo-and-nipa house, a short walk from the Malatapay Wednesday market.',
+                'status' => ItemStatus::Draft,
+                'profile' => [
+                    'max_adults' => 4,
+                    'amenities' => ['Fan', 'Shared bathroom', 'Home-cooked breakfast'],
+                    'check_in_time' => '14:00:00',
+                    'check_out_time' => '11:00:00',
+                ],
+                'stops' => [],
+                'media' => [
+                    ['path' => 'items/malatapay-homestay/nipa-hut.jpg', 'file_name' => 'nipa-hut.jpg', 'featured' => false, 'description' => 'Woven bamboo walls under a nipa-leaf roof'],
+                ],
+                'options' => [
+                    ['name' => 'Family Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 150000, 'min_nights' => 1, 'max_nights' => 7, 'batch_quantity' => 2],
+                ],
+            ],
+            [
+                'type' => ItemType::Tour,
+                'name' => 'Twin Lakes Balinsasayao Trek',
+                'slug' => 'twin-lakes-balinsasayao',
+                'description' => 'A morning trek and kayak on Lake Balinsasayao and Lake Danao in the Twin Lakes Natural Park.',
+                'status' => ItemStatus::Approved,
+                'profile' => [
+                    'max_adults' => 8,
+                    'max_kids' => 2,
+                    'baggage_allowance_kg' => null,
+                    'meeting_point' => 'Sibulan Town Plaza',
+                    'inclusions' => ['Van transfers', 'Kayak rental', 'Park entrance fee', 'Packed lunch'],
+                    'departs_on' => '2027-03-06',
+                    'returns_on' => '2027-03-06',
+                ],
+                'stops' => [
+                    ['sequence' => 1, 'location' => 'Lake Balinsasayao', 'country_code' => 'PH', 'starts_on' => '2027-03-06', 'ends_on' => '2027-03-06', 'latitude' => 9.353300, 'longitude' => 123.178900],
+                ],
+                'media' => [
+                    ['path' => 'items/twin-lakes-balinsasayao/lake.jpg', 'file_name' => 'lake.jpg', 'featured' => true, 'description' => 'A thatched kayak hut on the shore of Lake Balinsasayao'],
+                ],
+                'options' => [
+                    ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 89900, 'batch_quantity' => 12],
                 ],
             ],
         ];
@@ -663,6 +765,46 @@ class CatalogSeeder extends Seeder
                     ['name' => 'Single Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 7000, 'min_nights' => 1, 'max_nights' => 14, 'batch_quantity' => 3],
                 ],
             ],
+            [
+                'type' => ItemType::Visa,
+                'name' => 'China Tourist Visa',
+                'slug' => 'china-tourist-visa',
+                'description' => 'Single-entry tourist (L) visa applications for China, filed through the visa centre in Manila.',
+                'status' => ItemStatus::Draft,
+                'profile' => [
+                    'processing_days_min' => 4,
+                    'processing_days_max' => 10,
+                    'validity_days' => 90,
+                    'requirements' => ['Valid passport (6+ months)', 'Hotel bookings', 'Return ticket', 'Bank certificate'],
+                ],
+                'stops' => [],
+                'media' => [
+                    ['path' => 'items/china-tourist-visa/great-wall.jpg', 'file_name' => 'great-wall.jpg', 'featured' => false, 'description' => 'The Great Wall winding over green mountains'],
+                ],
+                'options' => [
+                    ['name' => 'Single entry', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 69900],
+                ],
+            ],
+            [
+                'type' => ItemType::Hotel,
+                'name' => 'Tanjay Riverside Inn',
+                'slug' => 'tanjay-riverside-inn',
+                'description' => 'Quiet rooms on the Tanjay River, with outrigger boat trips from the inn\'s own landing.',
+                'status' => ItemStatus::Approved,
+                'profile' => [
+                    'max_adults' => 2,
+                    'amenities' => ['Wi-Fi', 'Air conditioning', 'River landing', 'Breakfast included'],
+                    'check_in_time' => '14:00:00',
+                    'check_out_time' => '12:00:00',
+                ],
+                'stops' => [],
+                'media' => [
+                    ['path' => 'items/tanjay-riverside-inn/river-view.jpg', 'file_name' => 'river-view.jpg', 'featured' => true, 'description' => 'Outrigger boats moored along a quiet tree-lined river'],
+                ],
+                'options' => [
+                    ['name' => 'River Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 150000, 'min_nights' => 1, 'max_nights' => 14, 'batch_quantity' => 4],
+                ],
+            ],
         ];
     }
 
@@ -788,6 +930,51 @@ class CatalogSeeder extends Seeder
                     ['name' => 'Dorm Bed', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 50000, 'min_nights' => 1, 'max_nights' => 14, 'batch_quantity' => 8],
                 ],
             ],
+            [
+                'type' => ItemType::Tour,
+                'name' => 'Dauin Muck Diving Weekend',
+                'slug' => 'dauin-muck-diving',
+                'description' => 'Two days of guided shore and boat dives on Dauin\'s black-sand slopes, known for nudibranchs and frogfish.',
+                'status' => ItemStatus::Draft,
+                'profile' => [
+                    'max_adults' => 6,
+                    'max_kids' => 0,
+                    'baggage_allowance_kg' => null,
+                    'meeting_point' => 'Dauin Poblacion Beach',
+                    'inclusions' => ['Four guided dives', 'Tanks and weights', 'Lunch both days'],
+                    'departs_on' => '2027-02-20',
+                    'returns_on' => '2027-02-21',
+                ],
+                'stops' => [
+                    ['sequence' => 1, 'location' => 'Dauin Marine Sanctuary', 'country_code' => 'PH', 'starts_on' => '2027-02-20', 'ends_on' => '2027-02-21', 'latitude' => 9.191000, 'longitude' => 123.265000],
+                ],
+                'media' => [
+                    ['path' => 'items/dauin-muck-diving/nudibranch.jpg', 'file_name' => 'nudibranch.jpg', 'featured' => false, 'description' => 'A green-striped nudibranch with orange gills on the reef'],
+                ],
+                'options' => [
+                    ['name' => 'Diver', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 349900, 'batch_quantity' => 6],
+                ],
+            ],
+            [
+                'type' => ItemType::Visa,
+                'name' => 'Schengen Visa Assistance',
+                'slug' => 'schengen-visa-assistance',
+                'description' => 'Short-stay Schengen visa applications, from booking the appointment to the interview checklist.',
+                'status' => ItemStatus::Approved,
+                'profile' => [
+                    'processing_days_min' => 15,
+                    'processing_days_max' => 30,
+                    'validity_days' => 90,
+                    'requirements' => ['Valid passport (3+ months past the trip)', 'Travel insurance', 'Proof of accommodation', 'Bank statements'],
+                ],
+                'stops' => [],
+                'media' => [
+                    ['path' => 'items/schengen-visa-assistance/eiffel-tower.jpg', 'file_name' => 'eiffel-tower.jpg', 'featured' => true, 'description' => 'The Eiffel Tower framed by spring blossoms'],
+                ],
+                'options' => [
+                    ['name' => 'Short-stay visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 99900],
+                ],
+            ],
         ];
     }
 
@@ -911,6 +1098,51 @@ class CatalogSeeder extends Seeder
                 'media' => [],
                 'options' => [
                     ['name' => 'Single Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 6500, 'min_nights' => 1, 'max_nights' => 14, 'batch_quantity' => 3],
+                ],
+            ],
+            [
+                'type' => ItemType::Tour,
+                'name' => 'Bayawan Mangrove & Bird Watching',
+                'slug' => 'bayawan-mangrove',
+                'description' => 'A guided morning walk through the Bayawan mangroves, spotting herons and kingfishers.',
+                'status' => ItemStatus::Draft,
+                'profile' => [
+                    'max_adults' => 10,
+                    'max_kids' => 4,
+                    'baggage_allowance_kg' => null,
+                    'meeting_point' => 'Bayawan City Hall',
+                    'inclusions' => ['Local guide', 'Binoculars', 'Merienda'],
+                    'departs_on' => '2027-02-27',
+                    'returns_on' => '2027-02-27',
+                ],
+                'stops' => [
+                    ['sequence' => 1, 'location' => 'Bayawan Mangrove Park', 'country_code' => 'PH', 'starts_on' => '2027-02-27', 'ends_on' => '2027-02-27', 'latitude' => 9.370000, 'longitude' => 122.810000],
+                ],
+                'media' => [
+                    ['path' => 'items/bayawan-mangrove/heron.jpg', 'file_name' => 'heron.jpg', 'featured' => false, 'description' => 'A striated heron wading in shallow water'],
+                ],
+                'options' => [
+                    ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 49900, 'batch_quantity' => 15],
+                ],
+            ],
+            [
+                'type' => ItemType::Visa,
+                'name' => 'United Kingdom Visitor Visa',
+                'slug' => 'uk-visitor-visa',
+                'description' => 'Standard visitor visa applications for the United Kingdom, with document checks before the biometrics appointment.',
+                'status' => ItemStatus::Approved,
+                'profile' => [
+                    'processing_days_min' => 15,
+                    'processing_days_max' => 21,
+                    'validity_days' => 180,
+                    'requirements' => ['Valid passport', 'Bank statements for the last 6 months', 'Proof of employment', 'Travel itinerary'],
+                ],
+                'stops' => [],
+                'media' => [
+                    ['path' => 'items/uk-visitor-visa/tower-bridge.jpg', 'file_name' => 'tower-bridge.jpg', 'featured' => true, 'description' => 'Tower Bridge lit up over the Thames at dusk'],
+                ],
+                'options' => [
+                    ['name' => 'Standard visitor visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 109900],
                 ],
             ],
         ];

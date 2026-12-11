@@ -17,11 +17,23 @@
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Tortuga_verde_(Chelonia_mydas),_Anilao,_Filipinas,_2023-08-22,_DD_257.jpg"
     },
+    "items/australia-visitor-visa/sydney-harbour.jpg": {
+        "title": "File:Sydney Opera House - Dec 2008.jpg",
+        "author": "Diliff",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Sydney_Opera_House_-_Dec_2008.jpg"
+    },
     "items/bayawan-heritage-sunset/boulevard.jpg": {
         "title": "File:Push net fishing at Bayawan City Boulevard.jpg",
         "author": "Jennifer M. Real",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Push_net_fishing_at_Bayawan_City_Boulevard.jpg"
+    },
+    "items/bayawan-mangrove/heron.jpg": {
+        "title": "File:Butorides striata javanica @ Kuala Lumpur, Malaysia (3).jpg",
+        "author": "GerifalteDelSabana",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Butorides_striata_javanica_@_Kuala_Lumpur,_Malaysia_(3).jpg"
     },
     "items/bayawan-sunrise-hotel/family-room.jpg": {
         "title": "File:Hotel room Hotel Burgenland in Eisenstadt.JPG",
@@ -41,6 +53,12 @@
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Chocolate_Hills_Bohol_2.jpg"
     },
+    "items/china-tourist-visa/great-wall.jpg": {
+        "title": "File:Great Wall of China July 2006.JPG",
+        "author": "Velatrix",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Great_Wall_of_China_July_2006.JPG"
+    },
     "items/dauin-beach-villas/pool.jpg": {
         "title": "File:Swimming Pool in a hotel in Tamil Nadu 03.jpg",
         "author": "Kritzolina",
@@ -58,6 +76,12 @@
         "author": "diego_cue",
         "license": "CC BY-SA 3.0",
         "source": "https://commons.wikimedia.org/wiki/File:Kayaking_the_mangrove_in_Isla_de_Damas_-_panoramio.jpg"
+    },
+    "items/dauin-muck-diving/nudibranch.jpg": {
+        "title": "File:Nembrotha kubaryana (Nudibranch).jpg",
+        "author": "Nhobgood Nick Hobgood",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Nembrotha_kubaryana_(Nudibranch).jpg"
     },
     "items/hotel-palwa/lobby.jpg": {
         "title": "File:Entrance lounge and reception desks of the Carlton Hotel Downtown Core Singapore.jpg",
@@ -101,11 +125,29 @@
         "license": "CC BY 2.0",
         "source": "https://commons.wikimedia.org/wiki/File:Ishigaki_Stalactite_Cave_(52117077161).jpg"
     },
+    "items/malatapay-homestay/nipa-hut.jpg": {
+        "title": "File:Amakan (woven split bamboo panels) from the Philippines and nipa leaves roofing 01.jpg",
+        "author": "Obsidian Soul",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Amakan_(woven_split_bamboo_panels)_from_the_Philippines_and_nipa_leaves_roofing_01.jpg"
+    },
+    "items/manjuyod-sandbar/dolphins.jpg": {
+        "title": "File:Spinner dolphin jumping.JPG",
+        "author": "Magnus Kjaergaard",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Spinner_dolphin_jumping.JPG"
+    },
     "items/negros-oriental-waterfalls/casaroro-falls.jpg": {
         "title": "File:Casaroro Falls (158519077).jpeg",
         "author": "Alexey Prokhorov",
         "license": "CC BY 3.0",
         "source": "https://commons.wikimedia.org/wiki/File:Casaroro_Falls_(158519077).jpeg"
+    },
+    "items/schengen-visa-assistance/eiffel-tower.jpg": {
+        "title": "File:Paris - The Eiffel Tower in spring - 2307.jpg",
+        "author": "Jorge Royan",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Paris_-_The_Eiffel_Tower_in_spring_-_2307.jpg"
     },
     "items/seoul-busan-explorer/jeju-coast.jpg": {
         "title": "File:Hydrangea macrophylla in front of Seongsan Ilchulbong volcano at blue hour in Jeju Island South Korea.jpg",
@@ -160,6 +202,24 @@
         "author": "Basile Morin",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Canopy_bed_of_Amantaka_Suite_in_Amantaka_luxury_Resort_%26_Hotel_in_Luang_Prabang_Laos.jpg"
+    },
+    "items/tanjay-riverside-inn/river-view.jpg": {
+        "title": "File:09447jfKaliligawan Angat River Boats Pamarawan Malolos City Bulacanfvf 01.JPG",
+        "author": "Judgefloro",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:09447jfKaliligawan_Angat_River_Boats_Pamarawan_Malolos_City_Bulacanfvf_01.JPG"
+    },
+    "items/twin-lakes-balinsasayao/lake.jpg": {
+        "title": "File:Lake Balinsasayao.JPG",
+        "author": "Mike Gonzalez (TheCoffee)",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Lake_Balinsasayao.JPG"
+    },
+    "items/uk-visitor-visa/tower-bridge.jpg": {
+        "title": "File:Tower Bridge London Dusk Feb 2006.jpg",
+        "author": "Diliff",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Tower_Bridge_London_Dusk_Feb_2006.jpg"
     },
     "items/vietnam-evisa/ha-long-bay.jpg": {
         "title": "File:Halong Bay in Vietnam.jpg",
