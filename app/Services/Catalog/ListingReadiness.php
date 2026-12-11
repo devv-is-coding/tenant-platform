@@ -2,21 +2,26 @@
 
 namespace App\Services\Catalog;
 
+use App\Enums\ItemType;
 use App\Models\Item;
+use App\Models\Settings;
+use Carbon\CarbonInterface;
 
 /**
  * What a listing needs before it can be sent for approval or published
  * (UX-2): an option customers can book, a featured image to lead it in the
- * app and, for a tour, at least one stop on its route. The listing page
- * shows these as a checklist, and ListingApprovalAction refuses to send a
- * listing missing any of them, so the page is not the only guard.
+ * app and, for a tour, at least one stop on its route and a departure still
+ * ahead (UX-8). The listing page shows these as a checklist, and
+ * ListingApprovalAction refuses to send a listing missing any of them, so
+ * the page is not the only guard.
  */
 class ListingReadiness
 {
     /**
      * Get each requirement and whether the listing meets it, in the order
      * the page lists them. The key names the part of the listing that meets
-     * it (`options`, `gallery` or `itinerary`), so the page can link there.
+     * it (`options`, `gallery`, `itinerary` or `details`), so the page can
+     * link there.
      *
      * @return list<array{key: string, label: string, met: bool}>
      */
@@ -29,6 +34,10 @@ class ListingReadiness
 
         if ($item->item_type->allowsItinerary()) {
             $checks[] = ['key' => 'itinerary', 'label' => __('At least one stop on the route'), 'met' => $item->itineraryStops()->exists()];
+        }
+
+        if ($item->item_type === ItemType::Tour) {
+            $checks[] = ['key' => 'details', 'label' => __('Departs today or later'), 'met' => $this->departedOn($item) === null];
         }
 
         return $checks;
@@ -45,5 +54,23 @@ class ListingReadiness
             fn (array $check): string => $check['label'],
             array_filter($this->checksFor($item), fn (array $check): bool => ! $check['met']),
         ));
+    }
+
+    /**
+     * Get the day a tour left, when that day is already past in the agency's
+     * own timezone, so it can no longer be sold; null for a tour still to
+     * depart, and for a hotel or visa, which have no departure.
+     */
+    public function departedOn(Item $item): ?CarbonInterface
+    {
+        $departsOn = $item->item_type === ItemType::Tour ? $item->tourProfile?->departs_on : null;
+
+        if ($departsOn === null) {
+            return null;
+        }
+
+        $today = today(Settings::current()->timezone)->toDateString();
+
+        return $departsOn->toDateString() < $today ? $departsOn : null;
     }
 }

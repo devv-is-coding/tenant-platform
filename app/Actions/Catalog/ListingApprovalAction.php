@@ -121,9 +121,10 @@ class ListingApprovalAction
 
     /**
      * Approve a listing waiting for a decision. It is not on sale until it
-     * is published.
+     * is published. A tour that has already departed is not approved: it is
+     * sent back for new dates instead (UX-8).
      *
-     * @throws ValidationException for a listing not waiting for a decision
+     * @throws ValidationException for a listing not waiting for a decision, or a tour already departed
      */
     public function approve(User $actor, Item $item): Item
     {
@@ -131,6 +132,7 @@ class ListingApprovalAction
 
         return DB::transaction(function () use ($actor, $item): Item {
             $locked = $this->lockFor($item, ItemStatus::Approved, [ItemStatus::Pending], __('approved'));
+            $this->refuseDeparted($locked);
             $before = $locked->item_status;
 
             $locked->forceFill([
@@ -183,9 +185,10 @@ class ListingApprovalAction
     }
 
     /**
-     * Put an approved listing on sale.
+     * Put an approved listing on sale, unless it is a tour that has already
+     * departed (UX-8).
      *
-     * @throws ValidationException for a listing not approved
+     * @throws ValidationException for a listing not approved, or a tour already departed
      */
     public function publish(User $actor, Item $item): Item
     {
@@ -193,6 +196,7 @@ class ListingApprovalAction
 
         return DB::transaction(function () use ($actor, $item): Item {
             $locked = $this->lockFor($item, ItemStatus::Published, [ItemStatus::Approved], __('published'));
+            $this->refuseDeparted($locked);
             $before = $locked->item_status;
 
             $locked->forceFill(['item_status' => ItemStatus::Published, 'published_at' => now()])->save();
@@ -252,6 +256,26 @@ class ListingApprovalAction
         }
 
         return $locked;
+    }
+
+    /**
+     * Refuse to approve or sell a tour whose departure day has passed: no
+     * one could take it. Its writer changes the dates once it is sent back.
+     *
+     * @throws ValidationException
+     */
+    private function refuseDeparted(Item $item): void
+    {
+        $departedOn = $this->readiness->departedOn($item);
+
+        if ($departedOn !== null) {
+            throw ValidationException::withMessages([
+                'status' => __(':item departed on :date. Send it back so its writer can change the dates.', [
+                    'item' => $item->name,
+                    'date' => $departedOn->toFormattedDateString(),
+                ]),
+            ]);
+        }
     }
 
     /**

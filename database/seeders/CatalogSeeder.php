@@ -390,11 +390,11 @@ class CatalogSeeder extends Seeder
                     'baggage_allowance_kg' => null,
                     'meeting_point' => 'Tagbilaran Port, Bohol',
                     'inclusions' => ['Van transfers', 'Lunch buffet', 'Entrance fees'],
-                    'departs_on' => '2026-11-15',
-                    'returns_on' => '2026-11-15',
+                    'departs_on' => '2027-03-15',
+                    'returns_on' => '2027-03-15',
                 ],
                 'stops' => [
-                    ['sequence' => 1, 'location' => 'Chocolate Hills, Carmen', 'country_code' => 'PH', 'starts_on' => '2026-11-15', 'ends_on' => '2026-11-15', 'latitude' => 9.924700, 'longitude' => 124.136100],
+                    ['sequence' => 1, 'location' => 'Chocolate Hills, Carmen', 'country_code' => 'PH', 'starts_on' => '2027-03-15', 'ends_on' => '2027-03-15', 'latitude' => 9.924700, 'longitude' => 124.136100],
                 ],
                 'media' => [
                     ['path' => 'items/bohol-countryside/chocolate-hills.jpg', 'file_name' => 'chocolate-hills.jpg', 'featured' => true, 'description' => 'The Chocolate Hills rising above the Bohol forest'],
@@ -562,11 +562,11 @@ class CatalogSeeder extends Seeder
                     'baggage_allowance_kg' => null,
                     'meeting_point' => 'Malatapay Port, Zamboanguita',
                     'inclusions' => ['Boat transfers', 'Snorkel gear', 'Marine sanctuary fee'],
-                    'departs_on' => '2026-11-22',
-                    'returns_on' => '2026-11-22',
+                    'departs_on' => '2027-03-22',
+                    'returns_on' => '2027-03-22',
                 ],
                 'stops' => [
-                    ['sequence' => 1, 'location' => 'Apo Island Marine Sanctuary', 'country_code' => 'PH', 'starts_on' => '2026-11-22', 'ends_on' => '2026-11-22', 'latitude' => 9.073900, 'longitude' => 123.264700],
+                    ['sequence' => 1, 'location' => 'Apo Island Marine Sanctuary', 'country_code' => 'PH', 'starts_on' => '2027-03-22', 'ends_on' => '2027-03-22', 'latitude' => 9.073900, 'longitude' => 123.264700],
                 ],
                 'media' => [
                     ['path' => 'items/apo-island-snorkeling/sea-turtle.jpg', 'file_name' => 'sea-turtle.jpg', 'featured' => true, 'description' => 'A green sea turtle gliding over the reef'],
@@ -733,11 +733,11 @@ class CatalogSeeder extends Seeder
                     'baggage_allowance_kg' => null,
                     'meeting_point' => 'Tanjay City Plaza',
                     'inclusions' => ['Van transfers', 'Lunch', 'Entrance fees'],
-                    'departs_on' => '2026-11-18',
-                    'returns_on' => '2026-11-18',
+                    'departs_on' => '2027-03-18',
+                    'returns_on' => '2027-03-18',
                 ],
                 'stops' => [
-                    ['sequence' => 1, 'location' => 'Casaroro Falls, Valencia', 'country_code' => 'PH', 'starts_on' => '2026-11-18', 'ends_on' => '2026-11-18', 'latitude' => 9.260000, 'longitude' => 123.209400],
+                    ['sequence' => 1, 'location' => 'Casaroro Falls, Valencia', 'country_code' => 'PH', 'starts_on' => '2027-03-18', 'ends_on' => '2027-03-18', 'latitude' => 9.260000, 'longitude' => 123.209400],
                 ],
                 'media' => [
                     ['path' => 'items/negros-oriental-waterfalls/casaroro-falls.jpg', 'file_name' => 'casaroro-falls.jpg', 'featured' => true, 'description' => 'Casaroro Falls dropping into a rocky forest gorge'],
@@ -898,11 +898,11 @@ class CatalogSeeder extends Seeder
                     'baggage_allowance_kg' => null,
                     'meeting_point' => 'Dauin Poblacion Beach',
                     'inclusions' => ['Kayak and paddle', 'Life vest', 'Guide'],
-                    'departs_on' => '2026-11-26',
-                    'returns_on' => '2026-11-26',
+                    'departs_on' => '2027-03-26',
+                    'returns_on' => '2027-03-26',
                 ],
                 'stops' => [
-                    ['sequence' => 1, 'location' => 'Dauin River Mouth', 'country_code' => 'PH', 'starts_on' => '2026-11-26', 'ends_on' => '2026-11-26', 'latitude' => 9.194000, 'longitude' => 123.265000],
+                    ['sequence' => 1, 'location' => 'Dauin River Mouth', 'country_code' => 'PH', 'starts_on' => '2027-03-26', 'ends_on' => '2027-03-26', 'latitude' => 9.194000, 'longitude' => 123.265000],
                 ],
                 'media' => [
                     ['path' => 'items/dauin-mangrove-kayak/mangrove.jpg', 'file_name' => 'mangrove.jpg', 'featured' => true, 'description' => 'A kayaker paddling between mangrove trees'],
@@ -1068,11 +1068,11 @@ class CatalogSeeder extends Seeder
                     'baggage_allowance_kg' => null,
                     'meeting_point' => 'Bayawan City Hall',
                     'inclusions' => ['Tricycle transfers', 'Local guide', 'Merienda'],
-                    'departs_on' => '2026-11-29',
-                    'returns_on' => '2026-11-29',
+                    'departs_on' => '2027-03-29',
+                    'returns_on' => '2027-03-29',
                 ],
                 'stops' => [
-                    ['sequence' => 1, 'location' => 'Bayawan Boulevard', 'country_code' => 'PH', 'starts_on' => '2026-11-29', 'ends_on' => '2026-11-29', 'latitude' => 9.362000, 'longitude' => 122.801000],
+                    ['sequence' => 1, 'location' => 'Bayawan Boulevard', 'country_code' => 'PH', 'starts_on' => '2027-03-29', 'ends_on' => '2027-03-29', 'latitude' => 9.362000, 'longitude' => 122.801000],
                 ],
                 'media' => [
                     ['path' => 'items/bayawan-heritage-sunset/boulevard.jpg', 'file_name' => 'boulevard.jpg', 'featured' => true, 'description' => 'A fisherman pushing a net through the shallows off Bayawan boulevard at dusk'],
