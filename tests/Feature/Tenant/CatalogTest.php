@@ -328,6 +328,67 @@ test('featuring another image offers to undo it, which features the one before a
     expect([$featuredAfter, $tour->featuredMedia()->value('id')])->toBe([$after->id, $before->id]);
 });
 
+test('staff describe a photo, and the description is its alt text; cleared, the photo is named by its place', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    [$tour, $photo] = withinTenant($tenant, function (): array {
+        $tour = draftTour();
+        Media::factory()->for($tour)->featured()->create();
+
+        return [$tour, Media::factory()->for($tour)->create(['sort_order' => 2])];
+    });
+
+    $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('describeMedia', $photo->id)
+        ->set('media_description', '  Snow lanterns along the Otaru canal  ')
+        ->call('saveDescription')
+        ->assertHasNoErrors()
+        ->assertSeeHtml('alt="Snow lanterns along the Otaru canal"');
+    $described = $photo->fresh()?->description;
+
+    $page->call('describeMedia', $photo->id)
+        ->set('media_description', ' ')
+        ->call('saveDescription')
+        ->assertSeeHtml('alt="Hokkaido Winter Tour, photo 2"');
+
+    expect([$described, $photo->fresh()?->description])->toBe(['Snow lanterns along the Otaru canal', null]);
+});
+
+test('a photo description over 255 characters is refused', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    [$tour, $photo] = withinTenant($tenant, function (): array {
+        $tour = draftTour();
+
+        return [$tour, Media::factory()->for($tour)->create()];
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('describeMedia', $photo->id)
+        ->set('media_description', str_repeat('a', 256))
+        ->call('saveDescription')
+        ->assertHasErrors(['media_description' => 'Keep the description to 255 characters.']);
+
+    expect($photo->fresh()?->description)->toBeNull();
+});
+
+test('only the listing\'s own photos are described, and only while it can be changed', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    [$tour, $elsewhere, $pending] = withinTenant($tenant, function (): array {
+        $pending = Item::factory()->pending()->create();
+        TourProfile::factory()->for($pending)->create();
+
+        return [draftTour(), Media::factory()->for(draftTour())->create(), Media::factory()->for($pending)->create()];
+    });
+
+    listingPage($tenant, $staff, ['listing' => $tour->id])
+        ->call('describeMedia', $elsewhere->id)
+        ->assertNotFound();
+
+    listingPage($tenant, $staff, ['listing' => $pending->item_id])
+        ->call('describeMedia', $pending->id)
+        ->assertForbidden();
+});
+
 test('turning an option off offers to undo it, which turns it back on', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $tour = withinTenant($tenant, fn (): Item => readyTour());

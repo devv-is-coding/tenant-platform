@@ -29,6 +29,11 @@ return new class extends Migration
             $table->string('path', 500);
             $table->string('file_name');
 
+            // What the photo shows, written by staff (UX-5): read aloud to a
+            // screen reader as its alt text. Without one the page names the
+            // listing and the photo's place in the gallery.
+            $table->string('description')->nullable();
+
             $table->unsignedTinyInteger('media_type');
             $table->string('mime_type', 128)->nullable();
             $table->unsignedBigInteger('size_bytes')->nullable();

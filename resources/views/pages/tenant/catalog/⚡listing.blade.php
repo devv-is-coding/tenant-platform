@@ -169,6 +169,17 @@ new #[Title('Listing')] class extends Component {
     public ?int $removing_id = null;
 
     /**
+     * The gallery image the description form is open for.
+     */
+    #[Locked]
+    public ?int $describing_id = null;
+
+    /**
+     * What the image shows, read aloud to a screen reader as its alt text.
+     */
+    public string $media_description = '';
+
+    /**
      * Mount the component: a new listing of the type in the query string, or
      * the agency's listing with this id.
      */
@@ -524,6 +535,54 @@ new #[Title('Listing')] class extends Component {
                 ? ['label' => __('Undo'), 'event' => 'listing-media-featured', 'params' => ['id' => $previous]]
                 : null,
         );
+    }
+
+    /**
+     * Open the description form for one of the gallery's images.
+     */
+    public function describeMedia(int $id): void
+    {
+        $this->authorize('update', $this->current());
+        $media = $this->describable($id);
+
+        $this->resetErrorBag();
+        $this->describing_id = $media->id;
+        $this->media_description = $media->description ?? '';
+
+        Flux::modal('describe-media')->show();
+    }
+
+    /**
+     * Save what the image shows. An empty description clears it, and the
+     * page names the listing and the photo's place instead.
+     */
+    public function saveDescription(): void
+    {
+        $this->authorize('update', $this->current());
+        $media = $this->describable((int) $this->describing_id);
+
+        $validated = $this->validate(
+            ['media_description' => ['nullable', 'string', 'max:255']],
+            ['media_description.max' => __('Keep the description to 255 characters.')],
+        );
+        $description = trim((string) $validated['media_description']);
+
+        $media->update(['description' => $description === '' ? null : $description]);
+        $this->recordAuditEvent(AuditAction::ItemUpdated, $this->current(), __('The description of :file on :item changed.', ['file' => $media->file_name, 'item' => $this->current()->name]));
+
+        $this->reset('describing_id', 'media_description');
+        unset($this->gallery);
+        Flux::modals()->close();
+        Flux::toast(variant: 'success', text: __('Description saved.'));
+    }
+
+    /**
+     * Find one of the listing's gallery images; a video, a PDF or another
+     * listing's file is not described here.
+     */
+    private function describable(int $id): Media
+    {
+        return $this->current()->media()->where('media_type', MediaType::Image)->findOrFail($id);
     }
 
     /**
@@ -1332,7 +1391,7 @@ new #[Title('Listing')] class extends Component {
                                                 x-show="! broken"
                                                 x-on:error="broken = true"
                                                 src="{{ $media->url() }}"
-                                                alt="{{ $media->featured_for_item_id !== null ? __(':item, the featured photo', ['item' => $this->listing->name]) : __(':item, photo :number', ['item' => $this->listing->name, 'number' => $loop->iteration]) }}"
+                                                alt="{{ $media->description ?? ($media->featured_for_item_id !== null ? __(':item, the featured photo', ['item' => $this->listing->name]) : __(':item, photo :number', ['item' => $this->listing->name, 'number' => $loop->iteration])) }}"
                                                 class="aspect-video w-full rounded-md object-cover"
                                             />
                                             <div x-show="broken" style="display: none" class="flex aspect-video flex-col items-center justify-center gap-1 rounded-md bg-zinc-100 text-center dark:bg-white/10">
@@ -1346,13 +1405,27 @@ new #[Title('Listing')] class extends Component {
                                         </div>
                                     @endif
 
-                                    <flux:text size="sm" class="truncate">{{ $media->file_name }}</flux:text>
+                                    <div class="flex min-w-0 flex-col gap-0.5">
+                                        <flux:text size="sm" class="truncate">{{ $media->file_name }}</flux:text>
+
+                                        @if ($media->media_type === MediaType::Image)
+                                            @if (filled($media->description))
+                                                <flux:text size="sm" class="line-clamp-2 text-zinc-800 dark:text-white" data-test="media-description">{{ $media->description }}</flux:text>
+                                            @elseif ($this->canEdit)
+                                                <flux:text size="sm" class="italic">{{ __('Not described yet') }}</flux:text>
+                                            @endif
+                                        @endif
+                                    </div>
 
                                     <div class="flex flex-wrap items-center gap-1">
                                         @if ($media->featured_for_item_id !== null)
                                             <flux:badge color="zinc" size="sm">{{ __('Featured') }}</flux:badge>
                                         @elseif ($this->canEdit && $media->media_type === MediaType::Image)
                                             <flux:button size="xs" variant="ghost" class="max-sm:h-11! max-sm:px-3!" wire:click="feature({{ $media->id }})">{{ __('Feature') }}</flux:button>
+                                        @endif
+
+                                        @if ($this->canEdit && $media->media_type === MediaType::Image)
+                                            <flux:button size="xs" variant="ghost" class="max-sm:h-11! max-sm:px-3!" wire:click="describeMedia({{ $media->id }})">{{ filled($media->description) ? __('Edit description') : __('Describe') }}</flux:button>
                                         @endif
 
                                         @if ($this->canEdit)
@@ -1437,6 +1510,25 @@ new #[Title('Listing')] class extends Component {
                     </div>
                 </form>
             @endif
+        </flux:modal>
+
+        <flux:modal name="describe-media" class="md:w-[32rem]">
+            <form wire:submit="saveDescription" class="space-y-6">
+                <div>
+                    <flux:heading size="lg">{{ __('Describe this photo') }}</flux:heading>
+                    <flux:text class="mt-2">{{ __('Say what it shows, as you would to someone who cannot see it. Screen readers read it aloud in place of the photo.') }}</flux:text>
+                </div>
+
+                <flux:textarea wire:model="media_description" :label="__('What the photo shows')" :placeholder="__('Snow lanterns along the Otaru canal at dusk')" rows="3" maxlength="255" />
+
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close>
+                        <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                    </flux:modal.close>
+
+                    <flux:button type="submit" variant="primary">{{ __('Save description') }}</flux:button>
+                </div>
+            </form>
         </flux:modal>
 
         <flux:modal name="stop-form" class="md:w-[32rem]">

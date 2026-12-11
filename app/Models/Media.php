@@ -34,6 +34,7 @@ use LogicException;
  * @property string $disk
  * @property string $path
  * @property string $file_name
+ * @property string|null $description
  * @property MediaType $media_type
  * @property string|null $mime_type
  * @property int|null $size_bytes
@@ -50,6 +51,7 @@ use LogicException;
     'disk',
     'path',
     'file_name',
+    'description',
     'media_type',
     'mime_type',
     'size_bytes',
