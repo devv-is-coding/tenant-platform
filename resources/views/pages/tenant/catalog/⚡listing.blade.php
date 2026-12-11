@@ -1022,9 +1022,13 @@ new #[Title('Listing')] class extends Component {
                     @endif
 
                     @can('delete', $this->listing)
-                        <flux:modal.trigger name="delete-listing">
-                            <flux:button variant="ghost" icon="trash" class="text-red-600! dark:text-red-400!">{{ __('Delete listing') }}</flux:button>
-                        </flux:modal.trigger>
+                        <flux:dropdown position="bottom" align="end">
+                            <flux:button variant="ghost" icon="ellipsis-horizontal" :aria-label="__('More for :item', ['item' => $this->listing->name])" data-test="listing-more" />
+
+                            <flux:menu>
+                                <flux:menu.item variant="danger" icon="trash" x-on:click="$flux.modal('delete-listing').show()">{{ __('Delete listing') }}</flux:menu.item>
+                            </flux:menu>
+                        </flux:dropdown>
                     @endcan
                 </div>
             @endif
@@ -1275,7 +1279,7 @@ new #[Title('Listing')] class extends Component {
                                     @endphp
                                     <flux:table.row :key="$stop->id">
                                         <flux:table.cell class="whitespace-normal">
-                                            <span class="font-medium">{{ $loop->iteration }}. {{ $stop->location }}</span>
+                                            <span class="font-medium text-zinc-800 dark:text-white">{{ $loop->iteration }}. {{ $stop->location }}</span>
                                             @if ($stop->country_code)
                                                 <flux:text size="sm">{{ $stop->country_code }}</flux:text>
                                             @endif
@@ -1286,8 +1290,8 @@ new #[Title('Listing')] class extends Component {
                                         <flux:table.cell align="end">
                                             @if ($this->canEdit)
                                                 <div class="flex justify-end gap-1">
-                                                    <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="openStop({{ $stop->id }})">{{ __('Edit') }}</flux:button>
-                                                    <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="confirmRemoval('stop', {{ $stop->id }})">{{ __('Remove') }}</flux:button>
+                                                    <flux:button size="xs" variant="subtle" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="openStop({{ $stop->id }})">{{ __('Edit') }}</flux:button>
+                                                    <flux:button size="xs" variant="subtle" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="confirmRemoval('stop', {{ $stop->id }})">{{ __('Remove') }}</flux:button>
                                                 </div>
                                             @endif
                                         </flux:table.cell>
@@ -1326,7 +1330,7 @@ new #[Title('Listing')] class extends Component {
                             @forelse ($this->options as $option)
                                 <flux:table.row :key="$option->id">
                                     <flux:table.cell class="whitespace-normal">
-                                        <span class="font-medium">{{ $option->name }}</span>
+                                        <span class="font-medium text-zinc-800 dark:text-white">{{ $option->name }}</span>
                                         @unless ($option->is_active)
                                             <flux:badge color="zinc" size="sm" inset="top bottom">{{ __('Off') }}</flux:badge>
                                         @endunless
@@ -1350,11 +1354,11 @@ new #[Title('Listing')] class extends Component {
                                     <flux:table.cell align="end">
                                         <div class="flex justify-end gap-1">
                                             @if ($option->availability_mode->consumesInventory())
-                                                <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" :href="route('tenant.catalog.inventory', [$this->listing->id, $option->id])" wire:navigate>{{ __('Stock') }}</flux:button>
+                                                <flux:button size="xs" variant="subtle" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" :href="route('tenant.catalog.inventory', [$this->listing->id, $option->id])" wire:navigate>{{ __('Stock') }}</flux:button>
                                             @endif
                                             @if ($this->canEdit)
-                                                <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="openOption({{ $option->id }})">{{ __('Edit') }}</flux:button>
-                                                <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="setOptionActive({{ $option->id }}, {{ $option->is_active ? 'false' : 'true' }})">{{ $option->is_active ? __('Turn off') : __('Turn on') }}</flux:button>
+                                                <flux:button size="xs" variant="subtle" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="openOption({{ $option->id }})">{{ __('Edit') }}</flux:button>
+                                                <flux:button size="xs" variant="subtle" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="setOptionActive({{ $option->id }}, {{ $option->is_active ? 'false' : 'true' }})">{{ $option->is_active ? __('Turn off') : __('Turn on') }}</flux:button>
                                             @endif
                                         </div>
                                     </flux:table.cell>
@@ -1391,7 +1395,7 @@ new #[Title('Listing')] class extends Component {
                             @forelse ($this->questions as $question)
                                 <flux:table.row :key="$question->id">
                                     <flux:table.cell class="whitespace-normal">
-                                        <span class="font-medium">{{ $loop->iteration }}. {{ $question->label }}</span>
+                                        <span class="font-medium text-zinc-800 dark:text-white">{{ $loop->iteration }}. {{ $question->label }}</span>
                                         @if ($question->is_required)
                                             <flux:badge color="zinc" size="sm" inset="top bottom">{{ __('Required') }}</flux:badge>
                                         @endif
@@ -1406,8 +1410,8 @@ new #[Title('Listing')] class extends Component {
                                     <flux:table.cell align="end">
                                         @if ($this->canEdit)
                                             <div class="flex justify-end gap-1">
-                                                <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="openQuestion({{ $question->id }})">{{ __('Edit') }}</flux:button>
-                                                <flux:button size="xs" variant="ghost" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="confirmRemoval('question', {{ $question->id }})">{{ __('Remove') }}</flux:button>
+                                                <flux:button size="xs" variant="subtle" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="openQuestion({{ $question->id }})">{{ __('Edit') }}</flux:button>
+                                                <flux:button size="xs" variant="subtle" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="confirmRemoval('question', {{ $question->id }})">{{ __('Remove') }}</flux:button>
                                             </div>
                                         @endif
                                     </flux:table.cell>
@@ -1498,15 +1502,15 @@ new #[Title('Listing')] class extends Component {
                                         @if ($media->featured_for_item_id !== null)
                                             <flux:badge color="zinc" size="sm">{{ __('Featured') }}</flux:badge>
                                         @elseif ($this->canEdit && $media->media_type === MediaType::Image)
-                                            <flux:button size="xs" variant="ghost" class="max-sm:h-11! max-sm:px-3!" wire:click="feature({{ $media->id }})">{{ __('Feature') }}</flux:button>
+                                            <flux:button size="xs" variant="subtle" class="max-sm:h-11! max-sm:px-3!" wire:click="feature({{ $media->id }})">{{ __('Feature') }}</flux:button>
                                         @endif
 
                                         @if ($this->canEdit && $media->media_type === MediaType::Image)
-                                            <flux:button size="xs" variant="ghost" class="max-sm:h-11! max-sm:px-3!" wire:click="describeMedia({{ $media->id }})">{{ filled($media->description) ? __('Edit description') : __('Describe') }}</flux:button>
+                                            <flux:button size="xs" variant="subtle" class="max-sm:h-11! max-sm:px-3!" wire:click="describeMedia({{ $media->id }})">{{ filled($media->description) ? __('Edit description') : __('Describe') }}</flux:button>
                                         @endif
 
                                         @if ($this->canEdit)
-                                            <flux:button size="xs" variant="ghost" class="max-sm:h-11! max-sm:px-3!" wire:click="confirmRemoval('media', {{ $media->id }})">{{ __('Remove') }}</flux:button>
+                                            <flux:button size="xs" variant="subtle" class="max-sm:h-11! max-sm:px-3!" wire:click="confirmRemoval('media', {{ $media->id }})">{{ __('Remove') }}</flux:button>
                                         @endif
                                     </div>
                                 </flux:card>

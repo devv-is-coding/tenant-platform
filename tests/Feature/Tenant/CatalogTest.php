@@ -590,6 +590,7 @@ test('staff delete a published listing from its page: it leaves the catalog, and
     });
 
     listingPage($tenant, $staff, ['listing' => $tour->id])
+        ->assertSeeHtml('aria-label="More for Hokkaido Winter Tour"')
         ->assertSee(['Delete listing', 'It is on sale in the app now.'])
         ->set('delete_reason', 'The season has ended.')
         ->call('deleteListing')
