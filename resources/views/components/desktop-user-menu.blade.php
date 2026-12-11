@@ -23,7 +23,7 @@
             :name="$user->full_name"
             :initials="$user->initials()"
             icon:trailing="chevron-down"
-            class="max-md:[&>span]:hidden"
+            class="max-[90rem]:[&>span]:hidden"
             data-test="sidebar-menu-button"
         />
     @endif
