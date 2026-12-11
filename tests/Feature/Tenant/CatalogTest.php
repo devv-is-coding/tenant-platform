@@ -20,6 +20,7 @@ use App\Models\TourProfile;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -755,6 +756,28 @@ test('a listing\'s record lists its way through approval in order, with who took
 
     listingPage($tenant, $staff, ['listing' => $tour->id])
         ->assertSeeInOrder(['Record', 'Sent for approval', "by {$staff->full_name}", 'Sent back', "by {$manager->full_name}", 'Sent for approval', "by {$staff->full_name}", 'Approved', "by {$manager->full_name}"]);
+});
+
+test('a listing\'s record follows when each step happened, not the order they were written down', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $tour = withinTenant($tenant, function () use ($staff): Item {
+        $tour = readyTour();
+        app(ListingApprovalAction::class)->submit($staff, $tour);
+        DB::table('audit_events')->insert([
+            'actor_id' => $staff->id,
+            'actor_role' => Role::Staff->value,
+            'action' => AuditAction::ItemCreated->value,
+            'subject_type' => $tour->getMorphClass(),
+            'subject_id' => $tour->id,
+            'created_at' => '2026-11-01 08:00:00',
+        ]);
+
+        return $tour;
+    });
+
+    listingPage($tenant, $staff, ['listing' => $tour->id])
+        ->assertSeeInOrder(['Record', 'Nov 1, 2026', 'Written', 'Nov 15, 2026', 'Sent for approval']);
 });
 
 test('a listing on sale reads as a summary, and tells staff who can change it and how', function () {

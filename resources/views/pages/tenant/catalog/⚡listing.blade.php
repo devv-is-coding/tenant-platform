@@ -909,6 +909,7 @@ new #[Title('Listing')] class extends Component {
             ->where('subject_type', $this->listing->getMorphClass())
             ->where('subject_id', $this->listing->id)
             ->whereIn('action', array_keys($labels))
+            ->latest('created_at')
             ->latest('id')
             ->limit(8)
             ->get()
