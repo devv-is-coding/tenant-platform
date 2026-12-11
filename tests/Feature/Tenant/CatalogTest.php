@@ -116,14 +116,14 @@ test('staff write a tour, give it a stop and an option, and send it for approval
         ->and(fn () => app(ListingApprovalAction::class)->approve($staff, $tour))->toThrow(AuthorizationException::class);
 });
 
-test('a manager sending their own listing is told it is approved, and where to put it on sale', function () {
+test('a manager sending their own listing is told it is approved, and to publish it', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
     $tour = withinTenant($tenant, fn (): Item => readyTour());
 
     listingPage($tenant, $manager, ['listing' => $tour->id])
         ->call('submit')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $event === 'toast-show' && $params['slots']['text'] === 'Hokkaido Winter Tour is approved. Put it on sale from Listing approvals.');
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $event === 'toast-show' && $params['slots']['text'] === 'Hokkaido Winter Tour is approved. Publish it to put it on sale.');
 
     expect($tour->fresh()?->item_status)->toBe(ItemStatus::Approved);
 });
@@ -447,6 +447,70 @@ test('a listing waiting for approval cannot be changed from its page, and tells 
 
     expect($pending->fresh()?->name)->toBe('Before');
 });
+
+test('a manager approves a waiting listing on its page, then publishes it', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
+    $tour = withinTenant($tenant, function (): Item {
+        $tour = readyTour();
+        $tour->forceFill(['item_status' => ItemStatus::Pending])->save();
+
+        return $tour;
+    });
+
+    $page = listingPage($tenant, $manager, ['listing' => $tour->id])
+        ->call('approve')
+        ->assertSee('Approved, not on sale yet');
+    $approved = [$tour->fresh()?->item_status, $tour->fresh()?->approved_by];
+
+    $page->call('publish')->assertSee('On sale in the app');
+
+    expect([...$approved, $tour->fresh()?->item_status])->toBe([ItemStatus::Approved, $manager->id, ItemStatus::Published]);
+});
+
+test('a manager sends a waiting listing back from its page with what to change, and the writer can edit it again', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, function (): Item {
+        $tour = readyTour();
+        $tour->forceFill(['item_status' => ItemStatus::Pending])->save();
+
+        return $tour;
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Manager)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('confirmReject')
+        ->set('rejection_reason', ' ')
+        ->call('reject')
+        ->assertHasErrors(['rejection_reason' => 'Tell the writer what to change.'])
+        ->set('rejection_reason', 'Add the ferry to Otaru.')
+        ->call('reject')
+        ->assertHasNoErrors()
+        ->assertSee(['Add the ferry to Otaru.', 'Save details']);
+
+    expect($tour->fresh()?->only(['item_status', 'rejection_reason']))->toBe(['item_status' => ItemStatus::Rejected, 'rejection_reason' => 'Add the ferry to Otaru.']);
+});
+
+test('staff cannot approve, send back or publish from a listing\'s page', function (ItemStatus $status, string $method) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, function () use ($status): Item {
+        $tour = readyTour();
+        $tour->forceFill(['item_status' => $status])->save();
+
+        return $tour;
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->assertDontSeeHtml(['wire:click="approve"', 'wire:click="confirmReject"', 'publish-listing'])
+        ->set('rejection_reason', 'Add the ferry to Otaru.')
+        ->call($method)
+        ->assertForbidden();
+
+    expect($tour->fresh()?->item_status)->toBe($status);
+})->with([
+    'approve' => [ItemStatus::Pending, 'approve'],
+    'send back' => [ItemStatus::Pending, 'reject'],
+    'publish' => [ItemStatus::Approved, 'publish'],
+]);
 
 test('a listing on sale reads as a summary, and tells staff who can change it and how', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);

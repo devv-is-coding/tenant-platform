@@ -40,8 +40,10 @@ use Livewire\WithFileUploads;
 /*
 | One listing (TS-1): its details and its type's profile, a tour's stops,
 | the options customers book, the questions the guest is asked when booking
-| (CP-10), and its gallery; then send it for approval. A new listing is
-| written here too, by type, and opens on its own page once saved.
+| (CP-10), and its gallery; then send it for approval. A manager approves,
+| rejects, publishes or takes it off sale here too (UX-7), as from Listing
+| approvals. A new listing is written here too, by type, and opens on its
+| own page once saved.
 |
 | Everything is changed only while the listing is a draft or was rejected
 | (ItemPolicy::update); the actions check again and record each change.
@@ -149,6 +151,11 @@ new #[Title('Listing')] class extends Component {
      * Why the listing is being deleted, kept in the audit log.
      */
     public string $delete_reason = '';
+
+    /**
+     * What a manager sending the listing back asks its writer to change.
+     */
+    public string $rejection_reason = '';
 
     /**
      * The files chosen for the gallery, added as soon as they arrive.
@@ -272,9 +279,61 @@ new #[Title('Listing')] class extends Component {
         Flux::modals()->close();
         Flux::toast(variant: 'success', text: match ($item->item_status) {
             ItemStatus::Published => __(':item is on sale.', ['item' => $item->name]),
-            ItemStatus::Approved => __(':item is approved. Put it on sale from Listing approvals.', ['item' => $item->name]),
+            ItemStatus::Approved => __(':item is approved. Publish it to put it on sale.', ['item' => $item->name]),
             default => __(':item was sent for approval.', ['item' => $item->name]),
         });
+    }
+
+    /**
+     * Approve the waiting listing, as a manager. It stays off sale until it
+     * is published.
+     */
+    public function approve(ListingApprovalAction $workflow): void
+    {
+        $item = $workflow->approve(Auth::user(), $this->current());
+
+        unset($this->listing);
+        Flux::toast(variant: 'success', text: __(':item approved. Publish it to put it on sale.', ['item' => $item->name]));
+    }
+
+    /**
+     * Open the form for sending the listing back to its writer.
+     */
+    public function confirmReject(): void
+    {
+        $this->authorize('decide', $this->current());
+
+        $this->resetErrorBag();
+        $this->reset('rejection_reason');
+
+        Flux::modal('reject-listing')->show();
+    }
+
+    /**
+     * Send the waiting or approved listing back to its writer, with what to
+     * change. It can be edited again.
+     */
+    public function reject(ListingApprovalAction $workflow): void
+    {
+        $this->resetErrorBag();
+        $item = $workflow->reject(Auth::user(), $this->current(), $this->only('rejection_reason'));
+
+        $this->reset('rejection_reason');
+        unset($this->listing, $this->rejectedBy);
+        Flux::modals()->close();
+        Flux::toast(variant: 'success', text: __(':item was sent back to its writer.', ['item' => $item->name]));
+    }
+
+    /**
+     * Put the approved listing on sale.
+     */
+    public function publish(ListingApprovalAction $workflow): void
+    {
+        $item = $workflow->publish(Auth::user(), $this->current());
+
+        unset($this->listing);
+        Flux::modals()->close();
+        Flux::toast(variant: 'success', text: __(':item is on sale.', ['item' => $item->name]));
     }
 
     /**
@@ -287,7 +346,7 @@ new #[Title('Listing')] class extends Component {
 
         unset($this->listing);
         Flux::modals()->close();
-        Flux::toast(variant: 'success', text: __(':item is off sale. To change it, reject it from Listing approvals, which sends it back.', ['item' => $item->name]));
+        Flux::toast(variant: 'success', text: __(':item is off sale. To change it, send it back to its writer.', ['item' => $item->name]));
     }
 
     /**
@@ -1018,13 +1077,13 @@ new #[Title('Listing')] class extends Component {
                         $sentOn = $this->listing->submitted_at ? __('Sent on :date.', ['date' => $this->listing->submitted_at->toFormattedDateString()]).' ' : '';
                         [$lockHeading, $lockText] = match ($this->listing->item_status) {
                             ItemStatus::Pending => $decides
-                                ? [__('Waiting for your decision'), $sentOn.__('Approve it, or reject it to send it back for changes, from Listing approvals.')]
-                                : [__('Waiting for a manager\'s decision'), $sentOn.__('It cannot be changed while it waits. To change it, ask a manager to reject it from Listing approvals, which sends it back to you.')],
+                                ? [__('Waiting for your decision'), $sentOn.__('Approve it, or send it back to its writer with what to change.')]
+                                : [__('Waiting for a manager\'s decision'), $sentOn.__('It cannot be changed while it waits. To change it, ask a manager to send it back to you.')],
                             ItemStatus::Approved => [__('Approved, not on sale yet'), $decides
-                                ? __('Publish it, or reject it to send it back for changes, from Listing approvals.')
-                                : __('To change it, ask a manager to reject it from Listing approvals, which sends it back to you.')],
+                                ? __('Publish it to put it on sale, or send it back to its writer with what to change.')
+                                : __('To change it, ask a manager to send it back to you.')],
                             default => [__('On sale in the app'), $decides
-                                ? __('To change it, take it off sale here, then reject it from Listing approvals, which sends it back for changes. Bookings already made stand.')
+                                ? __('To change it, take it off sale, then send it back to its writer. Bookings already made stand.')
                                 : __('To change it, ask a manager to take it off sale and send it back to you.')],
                         };
                     @endphp
@@ -1034,17 +1093,28 @@ new #[Title('Listing')] class extends Component {
 
                         @if ($decides)
                             <x-slot name="actions">
-                                @if ($this->listing->item_status === ItemStatus::Published)
+                                @if ($this->listing->item_status === ItemStatus::Pending)
+                                    <flux:button size="sm" variant="primary" wire:click="approve">{{ __('Approve') }}</flux:button>
+                                    <flux:button size="sm" wire:click="confirmReject">{{ __('Reject…') }}</flux:button>
+                                @elseif ($this->listing->item_status === ItemStatus::Approved)
+                                    @can('publish', $this->listing)
+                                        <flux:modal.trigger name="publish-listing">
+                                            <flux:button size="sm" variant="primary">{{ __('Publish') }}</flux:button>
+                                        </flux:modal.trigger>
+                                    @endcan
+                                    <flux:button size="sm" wire:click="confirmReject">{{ __('Reject…') }}</flux:button>
+                                @elseif ($this->listing->item_status === ItemStatus::Published)
                                     @can('publish', $this->listing)
                                         <flux:modal.trigger name="unpublish-listing">
                                             <flux:button size="sm">{{ __('Take off sale') }}</flux:button>
                                         </flux:modal.trigger>
                                     @endcan
                                 @endif
-                                <flux:button size="sm" variant="ghost" :href="route('tenant.listing-approvals')" wire:navigate>{{ __('Listing approvals') }}</flux:button>
                             </x-slot>
                         @endif
                     </flux:callout>
+
+                    <flux:error name="status" />
                 @endif
 
                 @if ($this->listing->item_status->isEditable())
@@ -1452,7 +1522,7 @@ new #[Title('Listing')] class extends Component {
                                 @if ($this->publishesAtOnce)
                                     {{ __('Your agency asks for no approval, so it goes on sale in the app at once.') }}
                                 @elseif ($this->approvesAsSent)
-                                    {{ __('As a manager, sending it approves it. It goes on sale once it is published from Listing approvals.') }}
+                                    {{ __('As a manager, sending it approves it. It goes on sale once you publish it.') }}
                                 @else
                                     {{ __('A manager reviews it before it goes on sale. It cannot be changed while it waits.') }}
                                 @endif
@@ -1472,13 +1542,61 @@ new #[Title('Listing')] class extends Component {
             @endcan
         @endif
 
+        @if (in_array($this->listing->item_status, [ItemStatus::Pending, ItemStatus::Approved], true))
+            @can('decide', $this->listing)
+                <flux:modal name="reject-listing" class="md:w-[28rem]">
+                    <form wire:submit="reject" class="space-y-6">
+                        <div>
+                            <flux:heading size="lg">{{ __('Send :item back?', ['item' => $this->listing->name]) }}</flux:heading>
+                            <flux:text class="mt-2">{{ __('It goes back to its writer, who can edit it and send it again. They see your reason, and it is kept in the audit log.') }}</flux:text>
+                        </div>
+
+                        <flux:textarea wire:model="rejection_reason" :label="__('What to change')" rows="3" required />
+
+                        <flux:error name="status" />
+
+                        <div class="flex justify-end gap-2">
+                            <flux:modal.close>
+                                <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                            </flux:modal.close>
+
+                            <flux:button type="submit" variant="danger">{{ __('Reject') }}</flux:button>
+                        </div>
+                    </form>
+                </flux:modal>
+            @endcan
+        @endif
+
+        @if ($this->listing->item_status === ItemStatus::Approved)
+            @can('publish', $this->listing)
+                <flux:modal name="publish-listing" class="md:w-[28rem]">
+                    <form wire:submit="publish" class="space-y-6">
+                        <div>
+                            <flux:heading size="lg">{{ __('Put :item on sale?', ['item' => $this->listing->name]) }}</flux:heading>
+                            <flux:text class="mt-2">{{ __('Customers see it in the app straight away and can book it.') }}</flux:text>
+                        </div>
+
+                        <flux:error name="status" />
+
+                        <div class="flex justify-end gap-2">
+                            <flux:modal.close>
+                                <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                            </flux:modal.close>
+
+                            <flux:button type="submit" variant="primary">{{ __('Publish') }}</flux:button>
+                        </div>
+                    </form>
+                </flux:modal>
+            @endcan
+        @endif
+
         @if ($this->listing->item_status === ItemStatus::Published)
             @can('publish', $this->listing)
                 <flux:modal name="unpublish-listing" class="md:w-[28rem]">
                     <form wire:submit="unpublish" class="space-y-6">
                         <div>
                             <flux:heading size="lg">{{ __('Take :item off sale?', ['item' => $this->listing->name]) }}</flux:heading>
-                            <flux:text class="mt-2">{{ __('Customers can no longer find or book it in the app. Bookings already made stand. It stays approved, so you can put it back on sale from Listing approvals, or reject it there to send it back for changes.') }}</flux:text>
+                            <flux:text class="mt-2">{{ __('Customers can no longer find or book it in the app. Bookings already made stand. It stays approved, so you can put it back on sale, or send it back to its writer for changes.') }}</flux:text>
                         </div>
 
                         <div class="flex justify-end gap-2">
