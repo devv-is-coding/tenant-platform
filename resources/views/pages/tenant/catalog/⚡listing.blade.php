@@ -1187,7 +1187,7 @@ new #[Title('Listing')] class extends Component {
 
     <div class="grid gap-8 lg:grid-cols-3">
         @if ($this->listing)
-            <aside class="flex flex-col gap-4 lg:sticky lg:top-6 lg:col-start-3 lg:row-start-1 lg:self-start">
+            <aside class="flex flex-col gap-4 lg:sticky lg:top-[calc(var(--app-header)+1.5rem)] lg:col-start-3 lg:row-start-1 lg:self-start">
                 @if ($this->listing->item_status === ItemStatus::Rejected && $this->listing->rejection_reason)
                     <x-tenant.listing-sent-back :listing="$this->listing" :rejected-by="$this->rejectedBy" />
                 @elseif (! $this->listing->item_status->isEditable())
