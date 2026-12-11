@@ -10,10 +10,13 @@ use App\Models\AuditEvent;
 use App\Models\Item;
 use App\Models\Settings;
 use App\Models\Tenant;
+use App\Models\TourProfile;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
+
+use function Pest\Laravel\travelTo;
 
 /**
  * An agency on Basic (which has Catalog), with tenancy started in it.
@@ -146,6 +149,45 @@ test('a listing missing what it needs is not sent, and says what is missing', fu
         return $item;
     }, 'a featured image'],
 ]);
+
+test('a tour that has already left is not sent, approved or put on sale, and says why', function (Closure $makeItem, string $step, string $message) {
+    $tenant = catalogAgency();
+    travelTo('2027-01-10 04:00:00');
+    $item = $makeItem();
+    TourProfile::factory()->for($item)->create(['departs_on' => '2027-01-09', 'returns_on' => '2027-01-09']);
+    $actor = User::factory()->role($step === 'submit' ? Role::Staff : Role::Manager)->for($tenant)->create();
+
+    expect(fn () => app(ListingApprovalAction::class)->{$step}($actor, $item))
+        ->toThrow(ValidationException::class, $message);
+
+    expect([$item->fresh()?->item_status, AuditEvent::query()->count()])->toBe([$item->item_status, 0]);
+})->with([
+    'sending it' => [fn () => Item::factory()->readyToSend()->create(['name' => 'Bohol Day Tour']), 'submit', 'Finish the listing before sending it: departs today or later.'],
+    'approving it' => [fn () => Item::factory()->pending()->readyToSend()->create(['name' => 'Bohol Day Tour']), 'approve', 'Bohol Day Tour departed on Jan 9, 2027. Send it back so its writer can change the dates.'],
+    'publishing it' => [fn () => Item::factory()->approved()->readyToSend()->create(['name' => 'Bohol Day Tour']), 'publish', 'Bohol Day Tour departed on Jan 9, 2027. Send it back so its writer can change the dates.'],
+]);
+
+test('whether a tour has left is judged by the agency\'s own day, not the server\'s', function () {
+    $tenant = catalogAgency();
+    Settings::current()->update(['timezone' => 'Asia/Manila']);
+    $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
+    [$leftYesterday, $leavesToday] = collect(['2027-01-09', '2027-01-10'])->map(function (string $departsOn): Item {
+        $tour = Item::factory()->pending()->readyToSend()->create();
+        TourProfile::factory()->for($tour)->create(['departs_on' => $departsOn, 'returns_on' => $departsOn]);
+
+        return $tour;
+    })->all();
+
+    // 17:00 on 9 January in UTC is 01:00 on the 10th in Manila.
+    travelTo('2027-01-09 17:00:00');
+
+    expect(fn () => app(ListingApprovalAction::class)->approve($manager, $leftYesterday))
+        ->toThrow(ValidationException::class, 'departed on Jan 9, 2027');
+
+    app(ListingApprovalAction::class)->approve($manager, $leavesToday);
+
+    expect([$leftYesterday->fresh()?->item_status, $leavesToday->fresh()?->item_status])->toBe([ItemStatus::Pending, ItemStatus::Approved]);
+});
 
 test('a hotel or visa needs no stop to be sent', function () {
     $tenant = catalogAgency();

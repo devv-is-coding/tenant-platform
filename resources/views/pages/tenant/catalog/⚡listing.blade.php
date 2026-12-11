@@ -854,6 +854,16 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
+     * Get the day the tour left, when that day has passed (UX-8): it cannot
+     * be approved or put on sale, and one on sale is flagged.
+     */
+    #[Computed]
+    public function departedOn(): ?CarbonInterface
+    {
+        return $this->listing === null ? null : app(ListingReadiness::class)->departedOn($this->listing);
+    }
+
+    /**
      * Determine whether the listing has everything sending needs.
      */
     #[Computed]
@@ -899,6 +909,7 @@ new #[Title('Listing')] class extends Component {
             ->where('subject_type', $this->listing->getMorphClass())
             ->where('subject_id', $this->listing->id)
             ->whereIn('action', array_keys($labels))
+            ->latest('created_at')
             ->latest('id')
             ->limit(8)
             ->get()
@@ -1208,27 +1219,52 @@ new #[Title('Listing')] class extends Component {
                                 ? __('To change it, take it off sale, then send it back to its writer. Bookings already made stand.')
                                 : __('To change it, ask a manager to take it off sale and send it back to you.')],
                         };
+
+                        // A tour whose departure day has passed cannot be
+                        // approved or sold (UX-8): say so, and point at the
+                        // way out instead of a step that would be refused.
+                        $departed = $this->departedOn?->toFormattedDateString();
+
+                        if ($departed !== null) {
+                            [$lockHeading, $lockText] = match ($this->listing->item_status) {
+                                ItemStatus::Pending => [$lockHeading, $sentOn.match (true) {
+                                    $decides => __('It departed on :date, so it cannot be approved as it is. Send it back so its writer can change the dates.', ['date' => $departed]),
+                                    $recalls => __('It departed on :date, so it cannot be approved as it is. Take it back to change the dates.', ['date' => $departed]),
+                                    default => __('It departed on :date, so it cannot be approved as it is. Ask a manager to send it back to you.', ['date' => $departed]),
+                                }],
+                                ItemStatus::Approved => [$lockHeading, $decides
+                                    ? __('It departed on :date, so it cannot go on sale. Send it back so its writer can change the dates.', ['date' => $departed])
+                                    : __('It departed on :date, so it cannot go on sale. Ask a manager to send it back to you.', ['date' => $departed])],
+                                default => [__('Still on sale, but already departed'), $decides
+                                    ? __('It departed on :date. Take it off sale so no one books a trip that has left; bookings already made stand.', ['date' => $departed])
+                                    : __('It departed on :date. Ask a manager to take it off sale so no one books a trip that has left.', ['date' => $departed])],
+                            };
+                        }
                     @endphp
 
-                    <flux:callout icon="lock-closed" :heading="$lockHeading">
+                    <flux:callout :icon="$departed !== null ? 'calendar-days' : 'lock-closed'" :heading="$lockHeading" data-test="listing-status-callout">
                         <flux:callout.text>{{ $lockText }}</flux:callout.text>
 
                         @if ($decides)
                             <x-slot name="actions">
                                 @if ($this->listing->item_status === ItemStatus::Pending)
-                                    <flux:button size="sm" variant="primary" wire:click="approve">{{ __('Approve') }}</flux:button>
+                                    @if ($departed === null)
+                                        <flux:button size="sm" variant="primary" wire:click="approve">{{ __('Approve') }}</flux:button>
+                                    @endif
                                     <flux:button size="sm" wire:click="confirmReject">{{ __('Reject…') }}</flux:button>
                                 @elseif ($this->listing->item_status === ItemStatus::Approved)
-                                    @can('publish', $this->listing)
-                                        <flux:modal.trigger name="publish-listing">
-                                            <flux:button size="sm" variant="primary">{{ __('Publish') }}</flux:button>
-                                        </flux:modal.trigger>
-                                    @endcan
+                                    @if ($departed === null)
+                                        @can('publish', $this->listing)
+                                            <flux:modal.trigger name="publish-listing">
+                                                <flux:button size="sm" variant="primary">{{ __('Publish') }}</flux:button>
+                                            </flux:modal.trigger>
+                                        @endcan
+                                    @endif
                                     <flux:button size="sm" wire:click="confirmReject">{{ __('Reject…') }}</flux:button>
                                 @elseif ($this->listing->item_status === ItemStatus::Published)
                                     @can('publish', $this->listing)
                                         <flux:modal.trigger name="unpublish-listing">
-                                            <flux:button size="sm">{{ __('Take off sale') }}</flux:button>
+                                            <flux:button size="sm" :variant="$departed !== null ? 'primary' : 'outline'">{{ __('Take off sale') }}</flux:button>
                                         </flux:modal.trigger>
                                     @endcan
                                 @endif
@@ -1334,7 +1370,7 @@ new #[Title('Listing')] class extends Component {
 
                         @if ($this->itemType === ItemType::Tour)
                             <div class="grid gap-4 sm:grid-cols-2">
-                                <flux:input wire:model="departs_on" type="date" :label="__('Departs')" required />
+                                <flux:input wire:model="departs_on" type="date" :label="__('Departs')" required :description:trailing="$this->departedOn !== null ? __('This day has passed. Pick one still ahead, then save.') : null" />
                                 <flux:input wire:model="returns_on" type="date" :label="__('Returns')" required />
                             </div>
 

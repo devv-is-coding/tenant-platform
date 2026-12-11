@@ -20,10 +20,20 @@ use App\Models\TourProfile;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\travelTo;
+
+/*
+ * The tours here depart in December 2026: the clock stands a fortnight before,
+ * so they can still be sent, approved and sold (a departed tour cannot, UX-8).
+ */
+beforeEach(function () {
+    travelTo('2026-11-15 09:00:00');
+});
 
 /**
  * Open a listing's page (or a new listing's, with the type) as the user, from
@@ -197,7 +207,7 @@ test('a listing short of what sending needs offers Send as a reachable outline w
     $html = $page->html();
 
     $page->assertSeeHtml('data-test="send-bar"')
-        ->assertSeeInOrder(['Send for approval', '· 1 of 3 done', 'Send for approval', '· 1 of 3 done']);
+        ->assertSeeInOrder(['Send for approval', '· 2 of 4 done', 'Send for approval', '· 2 of 4 done']);
 
     expect([substr_count($html, 'aria-disabled="true"'), substr_count($html, "name: 'send-listing'")])->toBe([2, 0]);
 });
@@ -580,6 +590,66 @@ test('a manager approves a waiting listing on its page, then publishes it', func
     expect([...$approved, $tour->fresh()?->item_status])->toBe([ItemStatus::Approved, $manager->id, ItemStatus::Published]);
 });
 
+test('a tour that has already left offers its manager no approving or publishing, only sending it back', function (ItemStatus $status, string $says, string $hidden) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, function () use ($status): Item {
+        $tour = readyTour();
+        $tour->tourProfile()->update(['departs_on' => '2026-11-10', 'returns_on' => '2026-11-10']);
+        $tour->forceFill(['item_status' => $status])->save();
+
+        return $tour;
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Manager)->for($tenant)->create(), ['listing' => $tour->id])
+        ->assertSee($says)
+        ->assertDontSeeHtml($hidden)
+        ->assertSeeHtml('wire:click="confirmReject"')
+        ->call('approve')
+        ->call('publish');
+
+    expect($tour->fresh()?->item_status)->toBe($status);
+})->with([
+    'waiting for a decision' => [ItemStatus::Pending, 'It departed on Nov 10, 2026, so it cannot be approved as it is. Send it back so its writer can change the dates.', 'wire:click="approve"'],
+    'approved' => [ItemStatus::Approved, 'It departed on Nov 10, 2026, so it cannot go on sale. Send it back so its writer can change the dates.', "name: 'publish-listing'"],
+]);
+
+test('a tour still on sale after it left is flagged, with taking it off sale offered first', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, function (): Item {
+        $tour = readyTour();
+        $tour->tourProfile()->update(['departs_on' => '2026-11-10', 'returns_on' => '2026-11-10']);
+        $tour->forceFill(['item_status' => ItemStatus::Published])->save();
+
+        return $tour;
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Manager)->for($tenant)->create(), ['listing' => $tour->id])
+        ->assertSee(['Still on sale, but already departed', 'It departed on Nov 10, 2026. Take it off sale so no one books a trip that has left'])
+        ->call('unpublish');
+
+    expect($tour->fresh()?->item_status)->toBe(ItemStatus::Approved);
+});
+
+test('a draft whose departure has passed lists a new date as still needed, and says so by the field', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, function (): Item {
+        $tour = readyTour();
+        $tour->tourProfile()->update(['departs_on' => '2026-11-10', 'returns_on' => '2026-11-10']);
+
+        return $tour;
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->assertSeeHtml('href="#listing-details"')
+        ->assertSee(['Departs today or later', '· 3 of 4 done', 'This day has passed. Pick one still ahead, then save.'])
+        ->set(['departs_on' => '2026-12-01', 'returns_on' => '2026-12-06'])
+        ->call('save')
+        ->assertDontSee('This day has passed.')
+        ->call('submit');
+
+    expect($tour->fresh()?->item_status)->toBe(ItemStatus::Pending);
+});
+
 test('a manager sends a waiting listing back from its page with what to change, and the writer can edit it again', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $tour = withinTenant($tenant, function (): Item {
@@ -686,6 +756,28 @@ test('a listing\'s record lists its way through approval in order, with who took
 
     listingPage($tenant, $staff, ['listing' => $tour->id])
         ->assertSeeInOrder(['Record', 'Sent for approval', "by {$staff->full_name}", 'Sent back', "by {$manager->full_name}", 'Sent for approval', "by {$staff->full_name}", 'Approved', "by {$manager->full_name}"]);
+});
+
+test('a listing\'s record follows when each step happened, not the order they were written down', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $tour = withinTenant($tenant, function () use ($staff): Item {
+        $tour = readyTour();
+        app(ListingApprovalAction::class)->submit($staff, $tour);
+        DB::table('audit_events')->insert([
+            'actor_id' => $staff->id,
+            'actor_role' => Role::Staff->value,
+            'action' => AuditAction::ItemCreated->value,
+            'subject_type' => $tour->getMorphClass(),
+            'subject_id' => $tour->id,
+            'created_at' => '2026-11-01 08:00:00',
+        ]);
+
+        return $tour;
+    });
+
+    listingPage($tenant, $staff, ['listing' => $tour->id])
+        ->assertSeeInOrder(['Record', 'Nov 1, 2026', 'Written', 'Nov 15, 2026', 'Sent for approval']);
 });
 
 test('a listing on sale reads as a summary, and tells staff who can change it and how', function () {
