@@ -10,6 +10,8 @@ namespace App\Enums;
  * separation of duties the capstone already had.
  *
  * Rejected (3) returns the listing to an editable state and requires a reason.
+ * A pending listing goes back to Draft when its writer takes it back to
+ * change it before anyone decides (UX-7).
  */
 enum ItemStatus: int
 {
@@ -75,7 +77,7 @@ enum ItemStatus: int
     {
         return match ($this) {
             self::Draft => [self::Pending],
-            self::Pending => [self::Approved, self::Rejected],
+            self::Pending => [self::Approved, self::Rejected, self::Draft],
             self::Approved => [self::Published, self::Rejected],
             self::Rejected => [self::Pending],
             self::Published => [self::Approved],

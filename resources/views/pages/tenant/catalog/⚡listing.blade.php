@@ -287,6 +287,19 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
+     * Take the waiting listing back to a draft, as its writer, to change it
+     * before a manager decides.
+     */
+    public function recall(ListingApprovalAction $workflow): void
+    {
+        $item = $workflow->recall(Auth::user(), $this->current());
+
+        unset($this->listing);
+        $this->fillDetails($this->current());
+        Flux::toast(variant: 'success', text: __(':item is a draft again. Send it once it is ready.', ['item' => $item->name]));
+    }
+
+    /**
      * Approve the waiting listing, as a manager. It stays off sale until it
      * is published.
      */
@@ -830,6 +843,7 @@ new #[Title('Listing')] class extends Component {
             AuditAction::ItemRejected->value => __('Sent back'),
             AuditAction::ItemPublished->value => __('Published'),
             AuditAction::ItemUnpublished->value => __('Taken off sale'),
+            AuditAction::ItemRecalled->value => __('Taken back to change'),
         ];
 
         $events = AuditEvent::query()
@@ -1130,11 +1144,14 @@ new #[Title('Listing')] class extends Component {
                 @elseif (! $this->listing->item_status->isEditable())
                     @php
                         $decides = (bool) auth()->user()?->can('decide', $this->listing);
+                        $recalls = ! $decides && $this->listing->item_status === ItemStatus::Pending && (bool) auth()->user()?->can('recall', $this->listing);
                         $sentOn = $this->listing->submitted_at ? __('Sent on :date.', ['date' => $this->listing->submitted_at->toFormattedDateString()]).' ' : '';
                         [$lockHeading, $lockText] = match ($this->listing->item_status) {
                             ItemStatus::Pending => $decides
                                 ? [__('Waiting for your decision'), $sentOn.__('Approve it, or send it back to its writer with what to change.')]
-                                : [__('Waiting for a manager\'s decision'), $sentOn.__('It cannot be changed while it waits. To change it, ask a manager to send it back to you.')],
+                                : [__('Waiting for a manager\'s decision'), $sentOn.($recalls
+                                    ? __('It cannot be changed while it waits. To change it, take it back: it becomes a draft again, and leaves the approval queue until you send it.')
+                                    : __('It cannot be changed while it waits. To change it, ask a manager to send it back to you.'))],
                             ItemStatus::Approved => [__('Approved, not on sale yet'), $decides
                                 ? __('Publish it to put it on sale, or send it back to its writer with what to change.')
                                 : __('To change it, ask a manager to send it back to you.')],
@@ -1166,6 +1183,10 @@ new #[Title('Listing')] class extends Component {
                                         </flux:modal.trigger>
                                     @endcan
                                 @endif
+                            </x-slot>
+                        @elseif ($recalls)
+                            <x-slot name="actions">
+                                <flux:button size="sm" wire:click="recall">{{ __('Take back to change') }}</flux:button>
                             </x-slot>
                         @endif
                     </flux:callout>

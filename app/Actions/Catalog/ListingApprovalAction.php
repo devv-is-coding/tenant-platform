@@ -16,8 +16,9 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The listing approval workflow (TM-1): staff send a listing for approval, a
- * manager approves or rejects it with a reason, and publishing it is a step
+ * The listing approval workflow (TM-1): staff send a listing for approval
+ * (and may take it back before a decision, UX-7), a manager approves or
+ * rejects it with a reason, and publishing it is a step
  * of its own, so an approved listing stays internal until someone puts it on
  * sale. Only a published listing is ever shown to customers.
  *
@@ -90,6 +91,29 @@ class ListingApprovalAction
             $locked->forceFill(['item_status' => ItemStatus::Pending, 'submitted_at' => now()])->save();
 
             $this->record($actor, AuditAction::ItemSubmitted, $locked, $before, __(':item sent for approval.', ['item' => $locked->name]));
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Take a waiting listing back to a draft, so its writer can change it
+     * before a manager decides (UX-7). It leaves the approval queue, and is
+     * sent again like any draft.
+     *
+     * @throws ValidationException for a listing not waiting for a decision
+     */
+    public function recall(User $actor, Item $item): Item
+    {
+        Gate::forUser($actor)->authorize('recall', $item);
+
+        return DB::transaction(function () use ($actor, $item): Item {
+            $locked = $this->lockFor($item, ItemStatus::Draft, [ItemStatus::Pending], __('taken back'));
+            $before = $locked->item_status;
+
+            $locked->forceFill(['item_status' => ItemStatus::Draft, 'submitted_at' => null])->save();
+
+            $this->record($actor, AuditAction::ItemRecalled, $locked, $before, __(':item taken back to be changed before a decision.', ['item' => $locked->name]));
 
             return $locked;
         });

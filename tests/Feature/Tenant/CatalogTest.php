@@ -533,6 +533,51 @@ test('a manager sends a waiting listing back from its page with what to change, 
     expect($tour->fresh()?->only(['item_status', 'rejection_reason']))->toBe(['item_status' => ItemStatus::Rejected, 'rejection_reason' => 'Add the ferry to Otaru.']);
 });
 
+test('the writer takes a waiting listing back to change it: it is a draft again, and the record says so', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $writer = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $tour = withinTenant($tenant, function () use ($writer): Item {
+        $tour = readyTour();
+        $tour->forceFill(['created_by' => $writer->id])->save();
+        app(ListingApprovalAction::class)->submit($writer, $tour);
+
+        return $tour;
+    });
+
+    listingPage($tenant, $writer, ['listing' => $tour->id])
+        ->assertSee('Take back to change')
+        ->call('recall')
+        ->assertSee(['Save details', 'Taken back to change']);
+
+    expect($tour->fresh()?->only(['item_status', 'submitted_at']))->toBe(['item_status' => ItemStatus::Draft, 'submitted_at' => null])
+        ->and(AuditEvent::query()->where('action', AuditAction::ItemRecalled)->sole()->actor_id)->toBe($writer->id);
+});
+
+test('only the writer takes a listing back, and only while it waits', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $writer = User::factory()->role(Role::Staff)->for($tenant)->create();
+    [$pending, $approved] = withinTenant($tenant, function () use ($writer): array {
+        $pending = readyTour();
+        $approved = readyTour();
+        $pending->forceFill(['created_by' => $writer->id, 'item_status' => ItemStatus::Pending])->save();
+        $approved->forceFill(['created_by' => $writer->id, 'item_status' => ItemStatus::Approved])->save();
+
+        return [$pending, $approved];
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $pending->id])
+        ->assertDontSee('Take back to change')
+        ->call('recall')
+        ->assertForbidden();
+
+    listingPage($tenant, $writer, ['listing' => $approved->id])
+        ->assertDontSee('Take back to change')
+        ->call('recall')
+        ->assertHasErrors(['status']);
+
+    expect([$pending->fresh()?->item_status, $approved->fresh()?->item_status])->toBe([ItemStatus::Pending, ItemStatus::Approved]);
+});
+
 test('staff cannot approve, send back or publish from a listing\'s page', function (ItemStatus $status, string $method) {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $tour = withinTenant($tenant, function () use ($status): Item {
