@@ -1605,7 +1605,7 @@ new #[Title('Listing')] class extends Component {
                     @if ($this->gallery->isEmpty())
                         <flux:text>{{ __('Nothing in the gallery yet.') }}</flux:text>
                     @else
-                        <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                        <div class="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                             @foreach ($this->gallery as $media)
                                 <flux:card class="flex flex-col gap-2 p-2!" wire:key="media-{{ $media->id }}">
                                     @if ($media->media_type === MediaType::Image)
