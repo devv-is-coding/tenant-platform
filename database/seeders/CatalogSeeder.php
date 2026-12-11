@@ -15,6 +15,7 @@ use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class CatalogSeeder extends Seeder
 {
@@ -186,7 +187,12 @@ class CatalogSeeder extends Seeder
     }
 
     /**
-     * @param  list<array{path: string, file_name: string, featured: bool}>  $media
+     * Seed the listing's gallery, and put each photo on the agency's own disk
+     * (UX-7): the demo's photos are bundled in database/seeders/photos, freely
+     * licensed from Wikimedia Commons (credits.json names each one's author
+     * and licence), so a seeded gallery shows real pictures.
+     *
+     * @param  list<array{path: string, file_name: string, featured: bool, description: string}>  $media
      */
     private function seedMedia(int $itemId, array $media): void
     {
@@ -195,11 +201,14 @@ class CatalogSeeder extends Seeder
         $rows = [];
 
         foreach ($media as $sortOrder => $file) {
+            self::storePhoto($file['path']);
+
             $rows[] = [
                 'item_id' => $itemId,
                 'disk' => Media::DISK,
                 'path' => $file['path'],
                 'file_name' => $file['file_name'],
+                'description' => $file['description'],
                 'media_type' => MediaType::Image->value,
                 'mime_type' => 'image/jpeg',
                 'featured_for_item_id' => $file['featured'] ? $itemId : null,
@@ -210,6 +219,21 @@ class CatalogSeeder extends Seeder
         }
 
         DB::table('media')->insert($rows);
+    }
+
+    /**
+     * Put one of the bundled demo photos on the current agency's media disk,
+     * at the path the seeded gallery names, unless it is there already. Call
+     * inside the agency.
+     */
+    public static function storePhoto(string $path): void
+    {
+        $disk = Storage::disk(Media::DISK);
+        $bundled = database_path('seeders/photos/'.$path);
+
+        if (is_file($bundled) && ! $disk->exists($path)) {
+            $disk->put($path, (string) file_get_contents($bundled));
+        }
     }
 
     /**
@@ -291,8 +315,8 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 3, 'location' => 'Okinawa', 'country_code' => 'JP', 'starts_on' => '2026-12-09', 'ends_on' => '2026-12-12', 'latitude' => 26.212400, 'longitude' => 127.680900],
                 ],
                 'media' => [
-                    ['path' => 'items/japan-discovery/tokyo-skyline.jpg', 'file_name' => 'tokyo-skyline.jpg', 'featured' => true],
-                    ['path' => 'items/japan-discovery/okinawa-beach.jpg', 'file_name' => 'okinawa-beach.jpg', 'featured' => false],
+                    ['path' => 'items/japan-discovery/tokyo-skyline.jpg', 'file_name' => 'tokyo-skyline.jpg', 'featured' => true, 'description' => 'Tokyo Tower lit up among the city\'s towers at night'],
+                    ['path' => 'items/japan-discovery/okinawa-beach.jpg', 'file_name' => 'okinawa-beach.jpg', 'featured' => false, 'description' => 'White sand and turquoise water on an Okinawa beach'],
                 ],
                 'options' => [
                     ['name' => 'Solo', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 49900, 'batch_quantity' => 20],
@@ -314,8 +338,8 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/hotel-palwa/lobby.jpg', 'file_name' => 'lobby.jpg', 'featured' => true],
-                    ['path' => 'items/hotel-palwa/room-101.jpg', 'file_name' => 'room-101.jpg', 'featured' => false],
+                    ['path' => 'items/hotel-palwa/lobby.jpg', 'file_name' => 'lobby.jpg', 'featured' => true, 'description' => 'A bright hotel lobby with the reception desk and lounge chairs'],
+                    ['path' => 'items/hotel-palwa/room-101.jpg', 'file_name' => 'room-101.jpg', 'featured' => false, 'description' => 'A double bed with white linen between two bedside lamps'],
                 ],
                 'options' => [
                     ['name' => 'Room 101', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 19900, 'min_nights' => 1, 'max_nights' => 30, 'batch_quantity' => 2],
@@ -336,7 +360,7 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/japan-evisa/passport-stamp.jpg', 'file_name' => 'passport-stamp.jpg', 'featured' => true],
+                    ['path' => 'items/japan-evisa/passport-stamp.jpg', 'file_name' => 'passport-stamp.jpg', 'featured' => true, 'description' => 'An entry stamp in a passport'],
                 ],
                 'options' => [
                     ['name' => 'e-Visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 49900],
@@ -362,7 +386,7 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 1, 'location' => 'Chocolate Hills, Carmen', 'country_code' => 'PH', 'starts_on' => '2026-11-15', 'ends_on' => '2026-11-15', 'latitude' => 9.924700, 'longitude' => 124.136100],
                 ],
                 'media' => [
-                    ['path' => 'items/bohol-countryside/chocolate-hills.jpg', 'file_name' => 'chocolate-hills.jpg', 'featured' => true],
+                    ['path' => 'items/bohol-countryside/chocolate-hills.jpg', 'file_name' => 'chocolate-hills.jpg', 'featured' => true, 'description' => 'The Chocolate Hills rising above the Bohol forest'],
                 ],
                 'options' => [
                     ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 189900, 'batch_quantity' => 15],
@@ -417,8 +441,8 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 3, 'location' => 'Cambugahay Falls', 'country_code' => 'PH', 'starts_on' => '2026-11-20', 'ends_on' => '2026-11-20', 'latitude' => 9.171700, 'longitude' => 123.628100],
                 ],
                 'media' => [
-                    ['path' => 'items/siquijor-island-hopping/cambugahay-falls.jpg', 'file_name' => 'cambugahay-falls.jpg', 'featured' => true],
-                    ['path' => 'items/siquijor-island-hopping/salagdoong-cliff.jpg', 'file_name' => 'salagdoong-cliff.jpg', 'featured' => false],
+                    ['path' => 'items/siquijor-island-hopping/cambugahay-falls.jpg', 'file_name' => 'cambugahay-falls.jpg', 'featured' => true, 'description' => 'Cambugahay Falls spilling into turquoise pools'],
+                    ['path' => 'items/siquijor-island-hopping/salagdoong-cliff.jpg', 'file_name' => 'salagdoong-cliff.jpg', 'featured' => false, 'description' => 'Salagdoong beach, with a rocky islet in clear water'],
                 ],
                 'options' => [
                     ['name' => 'Solo', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 129900, 'batch_quantity' => 20],
@@ -440,8 +464,8 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/zamboanguita-dive-resort/beachfront.jpg', 'file_name' => 'beachfront.jpg', 'featured' => true],
-                    ['path' => 'items/zamboanguita-dive-resort/cabana.jpg', 'file_name' => 'cabana.jpg', 'featured' => false],
+                    ['path' => 'items/zamboanguita-dive-resort/beachfront.jpg', 'file_name' => 'beachfront.jpg', 'featured' => true, 'description' => 'A quiet dark-sand beach lined with palms'],
+                    ['path' => 'items/zamboanguita-dive-resort/cabana.jpg', 'file_name' => 'cabana.jpg', 'featured' => false, 'description' => 'Beachfront cottages among coconut palms'],
                 ],
                 'options' => [
                     ['name' => 'Garden View Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 220000, 'min_nights' => 1, 'max_nights' => 21, 'batch_quantity' => 4],
@@ -462,7 +486,7 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/south-korea-evisa/keta-approval.jpg', 'file_name' => 'keta-approval.jpg', 'featured' => true],
+                    ['path' => 'items/south-korea-evisa/keta-approval.jpg', 'file_name' => 'keta-approval.jpg', 'featured' => true, 'description' => 'N Seoul Tower against a golden sunset'],
                 ],
                 'options' => [
                     ['name' => 'K-ETA', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 39900],
@@ -488,7 +512,7 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 1, 'location' => 'Apo Island Marine Sanctuary', 'country_code' => 'PH', 'starts_on' => '2026-11-22', 'ends_on' => '2026-11-22', 'latitude' => 9.073900, 'longitude' => 123.264700],
                 ],
                 'media' => [
-                    ['path' => 'items/apo-island-snorkeling/sea-turtle.jpg', 'file_name' => 'sea-turtle.jpg', 'featured' => true],
+                    ['path' => 'items/apo-island-snorkeling/sea-turtle.jpg', 'file_name' => 'sea-turtle.jpg', 'featured' => true, 'description' => 'A green sea turtle gliding over the reef'],
                 ],
                 'options' => [
                     ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 99900, 'batch_quantity' => 15],
@@ -543,8 +567,8 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 3, 'location' => 'Jeju Island', 'country_code' => 'KR', 'starts_on' => '2027-01-16', 'ends_on' => '2027-01-17', 'latitude' => 33.499600, 'longitude' => 126.531200],
                 ],
                 'media' => [
-                    ['path' => 'items/seoul-busan-explorer/seoul-palace.jpg', 'file_name' => 'seoul-palace.jpg', 'featured' => true],
-                    ['path' => 'items/seoul-busan-explorer/jeju-coast.jpg', 'file_name' => 'jeju-coast.jpg', 'featured' => false],
+                    ['path' => 'items/seoul-busan-explorer/seoul-palace.jpg', 'file_name' => 'seoul-palace.jpg', 'featured' => true, 'description' => 'Gyeonghoeru pavilion at Gyeongbokgung Palace, reflected in its pond'],
+                    ['path' => 'items/seoul-busan-explorer/jeju-coast.jpg', 'file_name' => 'jeju-coast.jpg', 'featured' => false, 'description' => 'Blue hydrangeas in front of Seongsan Ilchulbong on Jeju at dusk'],
                 ],
                 'options' => [
                     ['name' => 'Solo', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 589900, 'batch_quantity' => 16],
@@ -566,8 +590,8 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/tanjay-heritage-hotel/courtyard.jpg', 'file_name' => 'courtyard.jpg', 'featured' => true],
-                    ['path' => 'items/tanjay-heritage-hotel/suite.jpg', 'file_name' => 'suite.jpg', 'featured' => false],
+                    ['path' => 'items/tanjay-heritage-hotel/courtyard.jpg', 'file_name' => 'courtyard.jpg', 'featured' => true, 'description' => 'The year 1917 over the gate of an old house, between potted plants'],
+                    ['path' => 'items/tanjay-heritage-hotel/suite.jpg', 'file_name' => 'suite.jpg', 'featured' => false, 'description' => 'A canopy bed in a high-ceilinged suite'],
                 ],
                 'options' => [
                     ['name' => 'Deluxe Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 180000, 'min_nights' => 1, 'max_nights' => 30, 'batch_quantity' => 5],
@@ -588,7 +612,7 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/taiwan-evisa/taipei-101.jpg', 'file_name' => 'taipei-101.jpg', 'featured' => true],
+                    ['path' => 'items/taiwan-evisa/taipei-101.jpg', 'file_name' => 'taipei-101.jpg', 'featured' => true, 'description' => 'Taipei 101 rising above the city in the evening light'],
                 ],
                 'options' => [
                     ['name' => 'e-Visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 45900],
@@ -614,7 +638,7 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 1, 'location' => 'Casaroro Falls, Valencia', 'country_code' => 'PH', 'starts_on' => '2026-11-18', 'ends_on' => '2026-11-18', 'latitude' => 9.260000, 'longitude' => 123.209400],
                 ],
                 'media' => [
-                    ['path' => 'items/negros-oriental-waterfalls/casaroro-falls.jpg', 'file_name' => 'casaroro-falls.jpg', 'featured' => true],
+                    ['path' => 'items/negros-oriental-waterfalls/casaroro-falls.jpg', 'file_name' => 'casaroro-falls.jpg', 'featured' => true, 'description' => 'Casaroro Falls dropping into a rocky forest gorge'],
                 ],
                 'options' => [
                     ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 149900, 'batch_quantity' => 12],
@@ -668,8 +692,8 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 2, 'location' => 'Apo Island Marine Sanctuary', 'country_code' => 'PH', 'starts_on' => '2026-11-24', 'ends_on' => '2026-11-24', 'latitude' => 9.073900, 'longitude' => 123.264700],
                 ],
                 'media' => [
-                    ['path' => 'items/apo-island-dive-snorkel/sea-turtle.jpg', 'file_name' => 'sea-turtle.jpg', 'featured' => true],
-                    ['path' => 'items/apo-island-dive-snorkel/reef.jpg', 'file_name' => 'reef.jpg', 'featured' => false],
+                    ['path' => 'items/apo-island-dive-snorkel/sea-turtle.jpg', 'file_name' => 'sea-turtle.jpg', 'featured' => true, 'description' => 'A sea turtle resting among soft corals off Apo Island'],
+                    ['path' => 'items/apo-island-dive-snorkel/reef.jpg', 'file_name' => 'reef.jpg', 'featured' => false, 'description' => 'Branching coral on a shallow reef'],
                 ],
                 'options' => [
                     ['name' => 'Solo', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 149900, 'batch_quantity' => 20],
@@ -691,8 +715,8 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/dauin-beach-villas/pool.jpg', 'file_name' => 'pool.jpg', 'featured' => true],
-                    ['path' => 'items/dauin-beach-villas/villa.jpg', 'file_name' => 'villa.jpg', 'featured' => false],
+                    ['path' => 'items/dauin-beach-villas/pool.jpg', 'file_name' => 'pool.jpg', 'featured' => true, 'description' => 'Palm trees reflected in the clear water of the pool'],
+                    ['path' => 'items/dauin-beach-villas/villa.jpg', 'file_name' => 'villa.jpg', 'featured' => false, 'description' => 'Thatched beach cottages over calm water, a boat moored alongside'],
                 ],
                 'options' => [
                     ['name' => 'Garden Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 250000, 'min_nights' => 1, 'max_nights' => 21, 'batch_quantity' => 4],
@@ -713,7 +737,7 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/singapore-evisa/marina-bay.jpg', 'file_name' => 'marina-bay.jpg', 'featured' => true],
+                    ['path' => 'items/singapore-evisa/marina-bay.jpg', 'file_name' => 'marina-bay.jpg', 'featured' => true, 'description' => 'The lotus-shaped ArtScience Museum on Marina Bay'],
                 ],
                 'options' => [
                     ['name' => 'e-Visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 42900],
@@ -739,7 +763,7 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 1, 'location' => 'Dauin River Mouth', 'country_code' => 'PH', 'starts_on' => '2026-11-26', 'ends_on' => '2026-11-26', 'latitude' => 9.194000, 'longitude' => 123.265000],
                 ],
                 'media' => [
-                    ['path' => 'items/dauin-mangrove-kayak/mangrove.jpg', 'file_name' => 'mangrove.jpg', 'featured' => true],
+                    ['path' => 'items/dauin-mangrove-kayak/mangrove.jpg', 'file_name' => 'mangrove.jpg', 'featured' => true, 'description' => 'A kayaker paddling between mangrove trees'],
                 ],
                 'options' => [
                     ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 69900, 'batch_quantity' => 12],
@@ -793,8 +817,8 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 2, 'location' => 'Mabinay Caves', 'country_code' => 'PH', 'starts_on' => '2026-11-27', 'ends_on' => '2026-11-27', 'latitude' => 9.725800, 'longitude' => 122.918600],
                 ],
                 'media' => [
-                    ['path' => 'items/mabinay-caves-adventure/cave-entrance.jpg', 'file_name' => 'cave-entrance.jpg', 'featured' => true],
-                    ['path' => 'items/mabinay-caves-adventure/stalactites.jpg', 'file_name' => 'stalactites.jpg', 'featured' => false],
+                    ['path' => 'items/mabinay-caves-adventure/cave-entrance.jpg', 'file_name' => 'cave-entrance.jpg', 'featured' => true, 'description' => 'Daylight falling through a cave opening onto green plants'],
+                    ['path' => 'items/mabinay-caves-adventure/stalactites.jpg', 'file_name' => 'stalactites.jpg', 'featured' => false, 'description' => 'Stalactites hanging over a lit walkway inside a cave'],
                 ],
                 'options' => [
                     ['name' => 'Solo', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 119900, 'batch_quantity' => 16],
@@ -816,8 +840,8 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/bayawan-sunrise-hotel/lobby.jpg', 'file_name' => 'lobby.jpg', 'featured' => true],
-                    ['path' => 'items/bayawan-sunrise-hotel/family-room.jpg', 'file_name' => 'family-room.jpg', 'featured' => false],
+                    ['path' => 'items/bayawan-sunrise-hotel/lobby.jpg', 'file_name' => 'lobby.jpg', 'featured' => true, 'description' => 'A long white lobby with sofas under crystal chandeliers'],
+                    ['path' => 'items/bayawan-sunrise-hotel/family-room.jpg', 'file_name' => 'family-room.jpg', 'featured' => false, 'description' => 'A hotel room with two single beds and a writing desk'],
                 ],
                 'options' => [
                     ['name' => 'Standard Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 200000, 'min_nights' => 1, 'max_nights' => 30, 'batch_quantity' => 5],
@@ -838,7 +862,7 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/vietnam-evisa/ha-long-bay.jpg', 'file_name' => 'ha-long-bay.jpg', 'featured' => true],
+                    ['path' => 'items/vietnam-evisa/ha-long-bay.jpg', 'file_name' => 'ha-long-bay.jpg', 'featured' => true, 'description' => 'Limestone islands rising from the water of Ha Long Bay'],
                 ],
                 'options' => [
                     ['name' => 'e-Visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 34900],
@@ -864,7 +888,7 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 1, 'location' => 'Bayawan Boulevard', 'country_code' => 'PH', 'starts_on' => '2026-11-29', 'ends_on' => '2026-11-29', 'latitude' => 9.362000, 'longitude' => 122.801000],
                 ],
                 'media' => [
-                    ['path' => 'items/bayawan-heritage-sunset/boulevard.jpg', 'file_name' => 'boulevard.jpg', 'featured' => true],
+                    ['path' => 'items/bayawan-heritage-sunset/boulevard.jpg', 'file_name' => 'boulevard.jpg', 'featured' => true, 'description' => 'A fisherman pushing a net through the shallows off Bayawan boulevard at dusk'],
                 ],
                 'options' => [
                     ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 59900, 'batch_quantity' => 15],

@@ -16,6 +16,7 @@ use App\Services\Inventory\AvailabilityService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 use function Pest\Laravel\seed;
 
@@ -65,6 +66,20 @@ test('every seeded catalog row obeys the models\' own rules, and its media are o
                 ->and(Media::query()->where('disk', '!=', Media::DISK)->count())->toBe(0, "{$tenant->id} has media on another disk");
         });
     });
+});
+
+test('every seeded photo is a real image on the agency\'s disk, described for screen readers', function () {
+    seed(DatabaseSeeder::class);
+
+    $tenant = Tenant::query()->findOrFail('dumaguete');
+    $media = withinTenant($tenant, fn () => Media::query()->get()->map(fn (Media $media): array => [
+        'description' => $media->description,
+        'image' => getimagesizefromstring((string) Storage::disk(Media::DISK)->get($media->path))[2] ?? null,
+    ]));
+
+    expect($media)->not->toBeEmpty()
+        ->and($media->pluck('image')->unique()->all())->toBe([IMAGETYPE_JPEG])
+        ->and($media->pluck('description')->filter()->count())->toBe($media->count());
 });
 
 test('every seeded option that tracks stock opens with one InitialStock batch, added by the agency\'s own staff', function () {
