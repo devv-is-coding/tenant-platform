@@ -432,6 +432,75 @@ test('only the listing\'s own photos are described, and only while it can be cha
         ->assertForbidden();
 });
 
+test('staff move a stop earlier or later on the route; the first goes no earlier', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    [$tour, $otaru] = withinTenant($tenant, function (): array {
+        $tour = readyTour();
+        $removed = ItineraryStop::factory()->for($tour)->create(['location' => 'Hakodate', 'sequence' => 2]);
+        $removed->delete();
+        $otaru = ItineraryStop::factory()->for($tour)->create(['location' => 'Otaru', 'sequence' => 3]);
+        ItineraryStop::factory()->for($tour)->create(['location' => 'Niseko', 'sequence' => 4]);
+
+        return [$tour, $otaru];
+    });
+    $route = fn (): array => $tour->itineraryStops()->pluck('location')->all();
+
+    $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('moveStop', $otaru->id, -1);
+    $afterEarlier = $route();
+
+    $page->call('moveStop', $otaru->id, -1);
+    $atTheStart = $route();
+
+    $page->call('moveStop', $otaru->id, 1)
+        ->assertSeeInOrder(['1. Sapporo', '2. Otaru', '3. Niseko']);
+
+    expect([$afterEarlier, $atTheStart, $route()])->toBe([
+        ['Otaru', 'Sapporo', 'Niseko'],
+        ['Otaru', 'Sapporo', 'Niseko'],
+        ['Sapporo', 'Otaru', 'Niseko'],
+    ]);
+});
+
+test('staff move a gallery file earlier or later; the featured image stays featured', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    [$tour, $featured, $second] = withinTenant($tenant, function (): array {
+        $tour = draftTour();
+        $featured = Media::factory()->for($tour)->featured()->create(['file_name' => 'sapporo.jpg']);
+        $second = Media::factory()->for($tour)->create(['file_name' => 'otaru.jpg']);
+        Media::factory()->for($tour)->create(['file_name' => 'niseko.jpg']);
+
+        return [$tour, $featured, $second];
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('moveMedia', $second->id, -1)
+        ->call('moveMedia', $featured->id, 1)
+        ->assertSeeInOrder(['otaru.jpg', 'niseko.jpg', 'sapporo.jpg']);
+
+    expect([$tour->media()->pluck('file_name')->all(), $tour->featuredMedia()->value('id')])
+        ->toBe([['otaru.jpg', 'niseko.jpg', 'sapporo.jpg'], $featured->id]);
+});
+
+test('a waiting listing\'s stops and gallery are not reordered', function (string $method, Closure $target) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, function (): Item {
+        $tour = readyTour();
+        ItineraryStop::factory()->for($tour)->create(['location' => 'Otaru', 'sequence' => 5]);
+        Media::factory()->for($tour)->create();
+        $tour->forceFill(['item_status' => ItemStatus::Pending])->save();
+
+        return $tour;
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call($method, withinTenant($tenant, fn (): int => $target($tour)), -1)
+        ->assertForbidden();
+})->with([
+    'a stop' => ['moveStop', fn (Item $tour): int => $tour->itineraryStops()->where('location', 'Otaru')->value('id')],
+    'a file' => ['moveMedia', fn (Item $tour): int => $tour->media()->whereNull('featured_for_item_id')->value('id')],
+]);
+
 test('turning an option off offers to undo it, which turns it back on', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $tour = withinTenant($tenant, fn (): Item => readyTour());

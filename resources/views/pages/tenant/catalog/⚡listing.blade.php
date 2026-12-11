@@ -29,6 +29,7 @@ use Carbon\CarbonInterface;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -416,6 +417,54 @@ new #[Title('Listing')] class extends Component {
         unset($this->stops);
         Flux::modals()->close();
         Flux::toast(variant: 'success', text: __('Stop saved.'));
+    }
+
+    /**
+     * Move a stop one place earlier (-1) or later (1) on the route.
+     */
+    public function moveStop(SaveItineraryStopAction $stops, int $id, int $by): void
+    {
+        $stops->move(Auth::user(), $this->current()->itineraryStops()->findOrFail($id), $by);
+
+        unset($this->stops);
+    }
+
+    /**
+     * Move a gallery file one place earlier (-1) or later (1). The gallery
+     * is numbered afresh from one, so files added before ordering existed
+     * (all at zero) keep the order they are shown in.
+     */
+    public function moveMedia(int $id, int $by): void
+    {
+        $this->authorize('update', $this->current());
+        $gallery = $this->current()->media()->get()->values();
+        $index = $gallery->search(fn (Media $media): bool => $media->id === $id);
+
+        abort_if($index === false, 404);
+
+        $target = $index + ($by < 0 ? -1 : 1);
+
+        if ($target < 0 || $target >= $gallery->count()) {
+            return;
+        }
+
+        $order = $gallery->all();
+        [$order[$index], $order[$target]] = [$order[$target], $order[$index]];
+
+        DB::transaction(function () use ($order): void {
+            foreach ($order as $position => $media) {
+                if ($media->sort_order !== $position + 1) {
+                    $media->update(['sort_order' => $position + 1]);
+                }
+            }
+        });
+
+        $moved = $gallery[$index];
+        $this->recordAuditEvent(AuditAction::ItemUpdated, $this->current(), $by < 0
+            ? __(':file moved earlier in the gallery of :item.', ['file' => $moved->file_name, 'item' => $this->current()->name])
+            : __(':file moved later in the gallery of :item.', ['file' => $moved->file_name, 'item' => $this->current()->name]));
+
+        unset($this->gallery);
     }
 
     /**
@@ -1376,6 +1425,10 @@ new #[Title('Listing')] class extends Component {
                                         <flux:table.cell align="end">
                                             @if ($this->canEdit)
                                                 <div class="flex justify-end gap-1">
+                                                    @if ($this->stops->count() > 1)
+                                                        <flux:button size="xs" variant="subtle" inset="top bottom" icon="arrow-up" class="max-sm:size-11!" wire:click="moveStop({{ $stop->id }}, -1)" :disabled="$loop->first" :aria-label="__('Move :stop earlier', ['stop' => $stop->location])" />
+                                                        <flux:button size="xs" variant="subtle" inset="top bottom" icon="arrow-down" class="max-sm:size-11!" wire:click="moveStop({{ $stop->id }}, 1)" :disabled="$loop->last" :aria-label="__('Move :stop later', ['stop' => $stop->location])" />
+                                                    @endif
                                                     <flux:button size="xs" variant="subtle" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="openStop({{ $stop->id }})">{{ __('Edit') }}<span class="sr-only"> {{ $stop->location }}</span></flux:button>
                                                     <flux:button size="xs" variant="subtle" inset="top bottom" class="max-sm:h-11! max-sm:px-3!" wire:click="confirmRemoval('stop', {{ $stop->id }})">{{ __('Remove') }}<span class="sr-only"> {{ $stop->location }}</span></flux:button>
                                                 </div>
@@ -1576,15 +1629,24 @@ new #[Title('Listing')] class extends Component {
                                         </div>
                                     @endif
 
-                                    <div class="flex min-w-0 flex-col gap-0.5">
-                                        <flux:text size="sm" class="truncate">{{ $media->file_name }}</flux:text>
+                                    <div class="flex min-w-0 items-start gap-1">
+                                        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                                            <flux:text size="sm" class="truncate">{{ $media->file_name }}</flux:text>
 
-                                        @if ($media->media_type === MediaType::Image)
-                                            @if (filled($media->description))
-                                                <flux:text size="sm" class="line-clamp-2 text-zinc-800 dark:text-white" data-test="media-description">{{ $media->description }}</flux:text>
-                                            @elseif ($this->canEdit)
-                                                <flux:text size="sm" class="italic">{{ __('Not described yet') }}</flux:text>
+                                            @if ($media->media_type === MediaType::Image)
+                                                @if (filled($media->description))
+                                                    <flux:text size="sm" class="line-clamp-2 text-zinc-800 dark:text-white" data-test="media-description">{{ $media->description }}</flux:text>
+                                                @elseif ($this->canEdit)
+                                                    <flux:text size="sm" class="italic">{{ __('Not described yet') }}</flux:text>
+                                                @endif
                                             @endif
+                                        </div>
+
+                                        @if ($this->canEdit && $this->gallery->count() > 1)
+                                            <div class="flex shrink-0">
+                                                <flux:button size="xs" variant="subtle" icon="arrow-left" class="max-sm:size-11!" wire:click="moveMedia({{ $media->id }}, -1)" :disabled="$loop->first" :aria-label="__('Move :file earlier', ['file' => $media->file_name])" />
+                                                <flux:button size="xs" variant="subtle" icon="arrow-right" class="max-sm:size-11!" wire:click="moveMedia({{ $media->id }}, 1)" :disabled="$loop->last" :aria-label="__('Move :file later', ['file' => $media->file_name])" />
+                                            </div>
                                         @endif
                                     </div>
 
