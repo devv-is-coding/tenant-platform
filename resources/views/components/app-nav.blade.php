@@ -18,6 +18,7 @@
 <flux:navbar
     scrollable
     class="-mb-px max-lg:hidden"
+    data-app-nav
     :aria-label="__('Main')"
     x-data
     x-on:keydown="

@@ -2,11 +2,13 @@
 
 {{--
     A rejected listing's reason, with who sent it back and when (UX-2). The
-    listing page shows it at the top and again beside sending, so the writer
-    reads it where they fix the listing and where they send it.
+    listing page shows it once, at the top of the aside above sending, so the
+    writer reads it beside the checklist they fix the listing from.
 
         <x-tenant.listing-sent-back :listing="$this->listing" :rejected-by="$this->rejectedBy" />
 
+    It is red like the Rejected badge (UX-7), one colour for one status; red
+    700 on red 50 keeps the heading and reason above AA in the light theme.
     The manager is unnamed when their account is gone, and the date is left
     out when it was not recorded.
 --}}
@@ -17,6 +19,6 @@
         : __(':name sent it back', ['name' => $who]);
 @endphp
 
-<flux:callout variant="warning" icon="exclamation-triangle" :heading="$heading" {{ $attributes }}>
+<flux:callout variant="danger" icon="arrow-uturn-left" :heading="$heading" {{ $attributes }}>
     <flux:callout.text>{{ $listing->rejection_reason }}</flux:callout.text>
 </flux:callout>

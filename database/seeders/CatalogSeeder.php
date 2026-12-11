@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Concerns\RunsInTenant;
+use App\Enums\AuditAction;
 use App\Enums\AvailabilityMode;
 use App\Enums\InventoryBatchReason;
 use App\Enums\ItemStatus;
@@ -15,6 +16,7 @@ use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class CatalogSeeder extends Seeder
 {
@@ -24,6 +26,11 @@ class CatalogSeeder extends Seeder
      * Seed each tenant's catalog: items, their typed profiles, itinerary stops,
      * media and options, plus the opening inventory batch for every option that
      * tracks stock.
+     *
+     * Every agency gets a listing in each status, so each screen of the approval
+     * flow has one to show: a draft still being written (its photo not yet
+     * featured), one waiting for a decision, one approved but not yet on sale,
+     * one sent back, and the ones on sale.
      *
      * Run TenantSeeder and UserSeeder first - items are attributed to a tenant's
      * seeded staff and manager.
@@ -50,12 +57,15 @@ class CatalogSeeder extends Seeder
     private function seedItem(array $item, ?int $staffId, ?int $managerId): void
     {
         $now = now();
-        $createdAt = $now->copy()->subDays(30);
-        $submittedAt = $now->copy()->subDays(20);
-        $approvedAt = $now->copy()->subDays(15);
-        $publishedAt = $now->copy()->subDays(14);
+        $at = [
+            'created' => $now->copy()->subDays(30),
+            'submitted' => $now->copy()->subDays(20),
+            'decided' => $now->copy()->subDays(15),
+            'published' => $now->copy()->subDays(14),
+        ];
 
         $status = $item['status'];
+        $approved = in_array($status, [ItemStatus::Approved, ItemStatus::Published], true);
 
         $itemId = DB::table('items')->insertGetId([
             'item_type' => $item['type']->value,
@@ -64,18 +74,18 @@ class CatalogSeeder extends Seeder
             'description' => $item['description'],
             'item_status' => $status->value,
             'rejection_reason' => $status === ItemStatus::Rejected ? $item['rejection_reason'] : null,
-            'submitted_at' => $submittedAt,
-            'approved_at' => $status === ItemStatus::Published ? $approvedAt : null,
-            'rejected_at' => $status === ItemStatus::Rejected ? $approvedAt : null,
-            'published_at' => $status === ItemStatus::Published ? $publishedAt : null,
+            'submitted_at' => $status === ItemStatus::Draft ? null : $at['submitted'],
+            'approved_at' => $approved ? $at['decided'] : null,
+            'rejected_at' => $status === ItemStatus::Rejected ? $at['decided'] : null,
+            'published_at' => $status === ItemStatus::Published ? $at['published'] : null,
             'created_by' => $staffId,
-            'approved_by' => in_array($status, [ItemStatus::Published, ItemStatus::Rejected], true) ? $managerId : null,
+            'approved_by' => $approved || $status === ItemStatus::Rejected ? $managerId : null,
             'is_active' => true,
-            'created_at' => $createdAt,
-            'updated_at' => $publishedAt,
+            'created_at' => $at['created'],
+            'updated_at' => $this->lastChangedAt($status, $at),
         ]);
 
-        $this->seedAuditTrail($itemId, $status, $staffId, $managerId, $submittedAt, $approvedAt, $publishedAt);
+        $this->seedAuditTrail($itemId, $status, $staffId, $managerId, $at);
         $this->seedProfile($itemId, $item);
 
         if ($item['type'] === ItemType::Tour) {
@@ -86,56 +96,58 @@ class CatalogSeeder extends Seeder
         $this->seedOptions($itemId, $item['options'], $staffId);
     }
 
-    private function seedAuditTrail(
-        int $itemId,
-        ItemStatus $status,
-        ?int $staffId,
-        ?int $managerId,
-        CarbonInterface $submittedAt,
-        CarbonInterface $approvedAt,
-        CarbonInterface $publishedAt,
-    ): void {
-        $rows = [
-            [
-                'actor_id' => $staffId,
-                'actor_role' => Role::Staff->value,
-                'action' => 'item.submitted',
-                'subject_type' => 'item',
-                'subject_id' => $itemId,
-                'changes' => null,
-                'created_at' => $submittedAt,
-            ],
+    /**
+     * When a listing in this status last changed: the last step of its history.
+     *
+     * @param  array{created: CarbonInterface, submitted: CarbonInterface, decided: CarbonInterface, published: CarbonInterface}  $at
+     */
+    private function lastChangedAt(ItemStatus $status, array $at): CarbonInterface
+    {
+        return match ($status) {
+            ItemStatus::Draft => $at['created'],
+            ItemStatus::Pending => $at['submitted'],
+            ItemStatus::Approved, ItemStatus::Rejected => $at['decided'],
+            ItemStatus::Published => $at['published'],
+        };
+    }
+
+    /**
+     * The listing's history up to its seeded status, as the listing page's
+     * Record shows it: written by staff, then sent, then decided by the
+     * manager, then (once approved) put on sale.
+     *
+     * @param  array{created: CarbonInterface, submitted: CarbonInterface, decided: CarbonInterface, published: CarbonInterface}  $at
+     */
+    private function seedAuditTrail(int $itemId, ItemStatus $status, ?int $staffId, ?int $managerId, array $at): void
+    {
+        $event = fn (AuditAction $action, ?int $actorId, Role $role, CarbonInterface $when, ?string $changes = null): array => [
+            'actor_id' => $actorId,
+            'actor_role' => $role->value,
+            'action' => $action->value,
+            'subject_type' => 'item',
+            'subject_id' => $itemId,
+            'changes' => $changes,
+            'created_at' => $when,
         ];
 
+        $rows = [$event(AuditAction::ItemCreated, $staffId, Role::Staff, $at['created'])];
+
+        if ($status !== ItemStatus::Draft) {
+            $rows[] = $event(AuditAction::ItemSubmitted, $staffId, Role::Staff, $at['submitted']);
+        }
+
+        if (in_array($status, [ItemStatus::Approved, ItemStatus::Published], true)) {
+            $rows[] = $event(AuditAction::ItemApproved, $managerId, Role::Manager, $at['decided']);
+        }
+
         if ($status === ItemStatus::Published) {
-            $rows[] = [
-                'actor_id' => $managerId,
-                'actor_role' => Role::Manager->value,
-                'action' => 'item.approved',
-                'subject_type' => 'item',
-                'subject_id' => $itemId,
-                'changes' => null,
-                'created_at' => $approvedAt,
-            ];
-            $rows[] = [
-                'actor_id' => $managerId,
-                'actor_role' => Role::Manager->value,
-                'action' => 'item.published',
-                'subject_type' => 'item',
-                'subject_id' => $itemId,
-                'changes' => null,
-                'created_at' => $publishedAt,
-            ];
-        } elseif ($status === ItemStatus::Rejected) {
-            $rows[] = [
-                'actor_id' => $managerId,
-                'actor_role' => Role::Manager->value,
-                'action' => 'item.rejected',
-                'subject_type' => 'item',
-                'subject_id' => $itemId,
-                'changes' => json_encode(['item_status' => ['old' => ItemStatus::Pending->value, 'new' => ItemStatus::Rejected->value]]),
-                'created_at' => $approvedAt,
-            ];
+            $rows[] = $event(AuditAction::ItemPublished, $managerId, Role::Manager, $at['published']);
+        }
+
+        if ($status === ItemStatus::Rejected) {
+            $rows[] = $event(AuditAction::ItemRejected, $managerId, Role::Manager, $at['decided'], (string) json_encode(
+                ['item_status' => ['old' => ItemStatus::Pending->value, 'new' => ItemStatus::Rejected->value]],
+            ));
         }
 
         DB::table('audit_events')->insert($rows);
@@ -186,7 +198,12 @@ class CatalogSeeder extends Seeder
     }
 
     /**
-     * @param  list<array{path: string, file_name: string, featured: bool}>  $media
+     * Seed the listing's gallery, and put each photo on the agency's own disk
+     * (UX-7): the demo's photos are bundled in database/seeders/photos, freely
+     * licensed from Wikimedia Commons (credits.json names each one's author
+     * and licence), so a seeded gallery shows real pictures.
+     *
+     * @param  list<array{path: string, file_name: string, featured: bool, description: string}>  $media
      */
     private function seedMedia(int $itemId, array $media): void
     {
@@ -195,11 +212,14 @@ class CatalogSeeder extends Seeder
         $rows = [];
 
         foreach ($media as $sortOrder => $file) {
+            self::storePhoto($file['path']);
+
             $rows[] = [
                 'item_id' => $itemId,
                 'disk' => Media::DISK,
                 'path' => $file['path'],
                 'file_name' => $file['file_name'],
+                'description' => $file['description'],
                 'media_type' => MediaType::Image->value,
                 'mime_type' => 'image/jpeg',
                 'featured_for_item_id' => $file['featured'] ? $itemId : null,
@@ -210,6 +230,21 @@ class CatalogSeeder extends Seeder
         }
 
         DB::table('media')->insert($rows);
+    }
+
+    /**
+     * Put one of the bundled demo photos on the current agency's media disk,
+     * at the path the seeded gallery names, unless it is there already. Call
+     * inside the agency.
+     */
+    public static function storePhoto(string $path): void
+    {
+        $disk = Storage::disk(Media::DISK);
+        $bundled = database_path('seeders/photos/'.$path);
+
+        if (is_file($bundled) && ! $disk->exists($path)) {
+            $disk->put($path, (string) file_get_contents($bundled));
+        }
     }
 
     /**
@@ -291,8 +326,8 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 3, 'location' => 'Okinawa', 'country_code' => 'JP', 'starts_on' => '2026-12-09', 'ends_on' => '2026-12-12', 'latitude' => 26.212400, 'longitude' => 127.680900],
                 ],
                 'media' => [
-                    ['path' => 'items/japan-discovery/tokyo-skyline.jpg', 'file_name' => 'tokyo-skyline.jpg', 'featured' => true],
-                    ['path' => 'items/japan-discovery/okinawa-beach.jpg', 'file_name' => 'okinawa-beach.jpg', 'featured' => false],
+                    ['path' => 'items/japan-discovery/tokyo-skyline.jpg', 'file_name' => 'tokyo-skyline.jpg', 'featured' => true, 'description' => 'Tokyo Tower lit up among the city\'s towers at night'],
+                    ['path' => 'items/japan-discovery/okinawa-beach.jpg', 'file_name' => 'okinawa-beach.jpg', 'featured' => false, 'description' => 'White sand and turquoise water on an Okinawa beach'],
                 ],
                 'options' => [
                     ['name' => 'Solo', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 49900, 'batch_quantity' => 20],
@@ -314,8 +349,8 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/hotel-palwa/lobby.jpg', 'file_name' => 'lobby.jpg', 'featured' => true],
-                    ['path' => 'items/hotel-palwa/room-101.jpg', 'file_name' => 'room-101.jpg', 'featured' => false],
+                    ['path' => 'items/hotel-palwa/lobby.jpg', 'file_name' => 'lobby.jpg', 'featured' => true, 'description' => 'A bright hotel lobby with the reception desk and lounge chairs'],
+                    ['path' => 'items/hotel-palwa/room-101.jpg', 'file_name' => 'room-101.jpg', 'featured' => false, 'description' => 'A double bed with white linen between two bedside lamps'],
                 ],
                 'options' => [
                     ['name' => 'Room 101', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 19900, 'min_nights' => 1, 'max_nights' => 30, 'batch_quantity' => 2],
@@ -336,7 +371,7 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/japan-evisa/passport-stamp.jpg', 'file_name' => 'passport-stamp.jpg', 'featured' => true],
+                    ['path' => 'items/japan-evisa/passport-stamp.jpg', 'file_name' => 'passport-stamp.jpg', 'featured' => true, 'description' => 'An entry stamp in a passport'],
                 ],
                 'options' => [
                     ['name' => 'e-Visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 49900],
@@ -362,7 +397,7 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 1, 'location' => 'Chocolate Hills, Carmen', 'country_code' => 'PH', 'starts_on' => '2026-11-15', 'ends_on' => '2026-11-15', 'latitude' => 9.924700, 'longitude' => 124.136100],
                 ],
                 'media' => [
-                    ['path' => 'items/bohol-countryside/chocolate-hills.jpg', 'file_name' => 'chocolate-hills.jpg', 'featured' => true],
+                    ['path' => 'items/bohol-countryside/chocolate-hills.jpg', 'file_name' => 'chocolate-hills.jpg', 'featured' => true, 'description' => 'The Chocolate Hills rising above the Bohol forest'],
                 ],
                 'options' => [
                     ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 189900, 'batch_quantity' => 15],
@@ -385,6 +420,52 @@ class CatalogSeeder extends Seeder
                 'media' => [],
                 'options' => [
                     ['name' => 'Single Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 8000, 'min_nights' => 1, 'max_nights' => 14, 'batch_quantity' => 4],
+                ],
+            ],
+            [
+                'type' => ItemType::Tour,
+                'name' => 'Manjuyod Sandbar & Dolphin Watching',
+                'slug' => 'manjuyod-sandbar',
+                'description' => 'An early boat out of Bais to watch spinner dolphins, then a swim on the Manjuyod white sandbar at low tide.',
+                'status' => ItemStatus::Draft,
+                'profile' => [
+                    'max_adults' => 8,
+                    'max_kids' => 4,
+                    'baggage_allowance_kg' => null,
+                    'meeting_point' => 'Bais City Port',
+                    'inclusions' => ['Boat transfers', 'Lunch on the sandbar', 'Life vests'],
+                    'departs_on' => '2027-02-13',
+                    'returns_on' => '2027-02-13',
+                ],
+                'stops' => [
+                    ['sequence' => 1, 'location' => 'Manjuyod Sandbar', 'country_code' => 'PH', 'starts_on' => '2027-02-13', 'ends_on' => '2027-02-13', 'latitude' => 9.684400, 'longitude' => 123.155800],
+                ],
+                'media' => [
+                    ['path' => 'items/manjuyod-sandbar/dolphins.jpg', 'file_name' => 'dolphins.jpg', 'featured' => false, 'description' => 'A spinner dolphin leaping clear of the water'],
+                ],
+                'options' => [
+                    ['name' => 'Boat seat', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 129900, 'batch_quantity' => 12],
+                ],
+            ],
+            [
+                'type' => ItemType::Visa,
+                'name' => 'Australia Visitor Visa',
+                'slug' => 'australia-visitor-visa',
+                'description' => 'Visitor visa (subclass 600) applications for Australia, lodged and tracked by our visa desk.',
+                'status' => ItemStatus::Approved,
+                'profile' => [
+                    'processing_days_min' => 20,
+                    'processing_days_max' => 35,
+                    'validity_days' => 365,
+                    'requirements' => ['Valid passport (6+ months)', 'Bank statements for the last 6 months', 'Certificate of employment', 'Travel itinerary'],
+                ],
+                'stops' => [],
+                'media' => [
+                    ['path' => 'items/australia-visitor-visa/sydney-harbour.jpg', 'file_name' => 'sydney-harbour.jpg', 'featured' => true, 'description' => 'The Sydney Opera House lit up on the harbour at night'],
+                ],
+                'options' => [
+                    ['name' => 'Tourist stream', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 89900],
+                    ['name' => 'Business visitor stream', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 119900],
                 ],
             ],
         ];
@@ -417,8 +498,8 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 3, 'location' => 'Cambugahay Falls', 'country_code' => 'PH', 'starts_on' => '2026-11-20', 'ends_on' => '2026-11-20', 'latitude' => 9.171700, 'longitude' => 123.628100],
                 ],
                 'media' => [
-                    ['path' => 'items/siquijor-island-hopping/cambugahay-falls.jpg', 'file_name' => 'cambugahay-falls.jpg', 'featured' => true],
-                    ['path' => 'items/siquijor-island-hopping/salagdoong-cliff.jpg', 'file_name' => 'salagdoong-cliff.jpg', 'featured' => false],
+                    ['path' => 'items/siquijor-island-hopping/cambugahay-falls.jpg', 'file_name' => 'cambugahay-falls.jpg', 'featured' => true, 'description' => 'Cambugahay Falls spilling into turquoise pools'],
+                    ['path' => 'items/siquijor-island-hopping/salagdoong-cliff.jpg', 'file_name' => 'salagdoong-cliff.jpg', 'featured' => false, 'description' => 'Salagdoong beach, with a rocky islet in clear water'],
                 ],
                 'options' => [
                     ['name' => 'Solo', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 129900, 'batch_quantity' => 20],
@@ -440,8 +521,8 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/zamboanguita-dive-resort/beachfront.jpg', 'file_name' => 'beachfront.jpg', 'featured' => true],
-                    ['path' => 'items/zamboanguita-dive-resort/cabana.jpg', 'file_name' => 'cabana.jpg', 'featured' => false],
+                    ['path' => 'items/zamboanguita-dive-resort/beachfront.jpg', 'file_name' => 'beachfront.jpg', 'featured' => true, 'description' => 'A quiet dark-sand beach lined with palms'],
+                    ['path' => 'items/zamboanguita-dive-resort/cabana.jpg', 'file_name' => 'cabana.jpg', 'featured' => false, 'description' => 'Beachfront cottages among coconut palms'],
                 ],
                 'options' => [
                     ['name' => 'Garden View Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 220000, 'min_nights' => 1, 'max_nights' => 21, 'batch_quantity' => 4],
@@ -462,7 +543,7 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/south-korea-evisa/keta-approval.jpg', 'file_name' => 'keta-approval.jpg', 'featured' => true],
+                    ['path' => 'items/south-korea-evisa/keta-approval.jpg', 'file_name' => 'keta-approval.jpg', 'featured' => true, 'description' => 'N Seoul Tower against a golden sunset'],
                 ],
                 'options' => [
                     ['name' => 'K-ETA', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 39900],
@@ -488,7 +569,7 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 1, 'location' => 'Apo Island Marine Sanctuary', 'country_code' => 'PH', 'starts_on' => '2026-11-22', 'ends_on' => '2026-11-22', 'latitude' => 9.073900, 'longitude' => 123.264700],
                 ],
                 'media' => [
-                    ['path' => 'items/apo-island-snorkeling/sea-turtle.jpg', 'file_name' => 'sea-turtle.jpg', 'featured' => true],
+                    ['path' => 'items/apo-island-snorkeling/sea-turtle.jpg', 'file_name' => 'sea-turtle.jpg', 'featured' => true, 'description' => 'A green sea turtle gliding over the reef'],
                 ],
                 'options' => [
                     ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 99900, 'batch_quantity' => 15],
@@ -511,6 +592,51 @@ class CatalogSeeder extends Seeder
                 'media' => [],
                 'options' => [
                     ['name' => 'Single Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 7500, 'min_nights' => 1, 'max_nights' => 14, 'batch_quantity' => 3],
+                ],
+            ],
+            [
+                'type' => ItemType::Hotel,
+                'name' => 'Malatapay Homestay',
+                'slug' => 'malatapay-homestay',
+                'description' => 'Two family rooms in a bamboo-and-nipa house, a short walk from the Malatapay Wednesday market.',
+                'status' => ItemStatus::Draft,
+                'profile' => [
+                    'max_adults' => 4,
+                    'amenities' => ['Fan', 'Shared bathroom', 'Home-cooked breakfast'],
+                    'check_in_time' => '14:00:00',
+                    'check_out_time' => '11:00:00',
+                ],
+                'stops' => [],
+                'media' => [
+                    ['path' => 'items/malatapay-homestay/nipa-hut.jpg', 'file_name' => 'nipa-hut.jpg', 'featured' => false, 'description' => 'Woven bamboo walls under a nipa-leaf roof'],
+                ],
+                'options' => [
+                    ['name' => 'Family Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 150000, 'min_nights' => 1, 'max_nights' => 7, 'batch_quantity' => 2],
+                ],
+            ],
+            [
+                'type' => ItemType::Tour,
+                'name' => 'Twin Lakes Balinsasayao Trek',
+                'slug' => 'twin-lakes-balinsasayao',
+                'description' => 'A morning trek and kayak on Lake Balinsasayao and Lake Danao in the Twin Lakes Natural Park.',
+                'status' => ItemStatus::Approved,
+                'profile' => [
+                    'max_adults' => 8,
+                    'max_kids' => 2,
+                    'baggage_allowance_kg' => null,
+                    'meeting_point' => 'Sibulan Town Plaza',
+                    'inclusions' => ['Van transfers', 'Kayak rental', 'Park entrance fee', 'Packed lunch'],
+                    'departs_on' => '2027-03-06',
+                    'returns_on' => '2027-03-06',
+                ],
+                'stops' => [
+                    ['sequence' => 1, 'location' => 'Lake Balinsasayao', 'country_code' => 'PH', 'starts_on' => '2027-03-06', 'ends_on' => '2027-03-06', 'latitude' => 9.353300, 'longitude' => 123.178900],
+                ],
+                'media' => [
+                    ['path' => 'items/twin-lakes-balinsasayao/lake.jpg', 'file_name' => 'lake.jpg', 'featured' => true, 'description' => 'A thatched kayak hut on the shore of Lake Balinsasayao'],
+                ],
+                'options' => [
+                    ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 89900, 'batch_quantity' => 12],
                 ],
             ],
         ];
@@ -543,8 +669,8 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 3, 'location' => 'Jeju Island', 'country_code' => 'KR', 'starts_on' => '2027-01-16', 'ends_on' => '2027-01-17', 'latitude' => 33.499600, 'longitude' => 126.531200],
                 ],
                 'media' => [
-                    ['path' => 'items/seoul-busan-explorer/seoul-palace.jpg', 'file_name' => 'seoul-palace.jpg', 'featured' => true],
-                    ['path' => 'items/seoul-busan-explorer/jeju-coast.jpg', 'file_name' => 'jeju-coast.jpg', 'featured' => false],
+                    ['path' => 'items/seoul-busan-explorer/seoul-palace.jpg', 'file_name' => 'seoul-palace.jpg', 'featured' => true, 'description' => 'Gyeonghoeru pavilion at Gyeongbokgung Palace, reflected in its pond'],
+                    ['path' => 'items/seoul-busan-explorer/jeju-coast.jpg', 'file_name' => 'jeju-coast.jpg', 'featured' => false, 'description' => 'Blue hydrangeas in front of Seongsan Ilchulbong on Jeju at dusk'],
                 ],
                 'options' => [
                     ['name' => 'Solo', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 589900, 'batch_quantity' => 16],
@@ -566,8 +692,8 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/tanjay-heritage-hotel/courtyard.jpg', 'file_name' => 'courtyard.jpg', 'featured' => true],
-                    ['path' => 'items/tanjay-heritage-hotel/suite.jpg', 'file_name' => 'suite.jpg', 'featured' => false],
+                    ['path' => 'items/tanjay-heritage-hotel/courtyard.jpg', 'file_name' => 'courtyard.jpg', 'featured' => true, 'description' => 'The year 1917 over the gate of an old house, between potted plants'],
+                    ['path' => 'items/tanjay-heritage-hotel/suite.jpg', 'file_name' => 'suite.jpg', 'featured' => false, 'description' => 'A canopy bed in a high-ceilinged suite'],
                 ],
                 'options' => [
                     ['name' => 'Deluxe Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 180000, 'min_nights' => 1, 'max_nights' => 30, 'batch_quantity' => 5],
@@ -588,7 +714,7 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/taiwan-evisa/taipei-101.jpg', 'file_name' => 'taipei-101.jpg', 'featured' => true],
+                    ['path' => 'items/taiwan-evisa/taipei-101.jpg', 'file_name' => 'taipei-101.jpg', 'featured' => true, 'description' => 'Taipei 101 rising above the city in the evening light'],
                 ],
                 'options' => [
                     ['name' => 'e-Visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 45900],
@@ -614,7 +740,7 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 1, 'location' => 'Casaroro Falls, Valencia', 'country_code' => 'PH', 'starts_on' => '2026-11-18', 'ends_on' => '2026-11-18', 'latitude' => 9.260000, 'longitude' => 123.209400],
                 ],
                 'media' => [
-                    ['path' => 'items/negros-oriental-waterfalls/casaroro-falls.jpg', 'file_name' => 'casaroro-falls.jpg', 'featured' => true],
+                    ['path' => 'items/negros-oriental-waterfalls/casaroro-falls.jpg', 'file_name' => 'casaroro-falls.jpg', 'featured' => true, 'description' => 'Casaroro Falls dropping into a rocky forest gorge'],
                 ],
                 'options' => [
                     ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 149900, 'batch_quantity' => 12],
@@ -637,6 +763,46 @@ class CatalogSeeder extends Seeder
                 'media' => [],
                 'options' => [
                     ['name' => 'Single Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 7000, 'min_nights' => 1, 'max_nights' => 14, 'batch_quantity' => 3],
+                ],
+            ],
+            [
+                'type' => ItemType::Visa,
+                'name' => 'China Tourist Visa',
+                'slug' => 'china-tourist-visa',
+                'description' => 'Single-entry tourist (L) visa applications for China, filed through the visa centre in Manila.',
+                'status' => ItemStatus::Draft,
+                'profile' => [
+                    'processing_days_min' => 4,
+                    'processing_days_max' => 10,
+                    'validity_days' => 90,
+                    'requirements' => ['Valid passport (6+ months)', 'Hotel bookings', 'Return ticket', 'Bank certificate'],
+                ],
+                'stops' => [],
+                'media' => [
+                    ['path' => 'items/china-tourist-visa/great-wall.jpg', 'file_name' => 'great-wall.jpg', 'featured' => false, 'description' => 'The Great Wall winding over green mountains'],
+                ],
+                'options' => [
+                    ['name' => 'Single entry', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 69900],
+                ],
+            ],
+            [
+                'type' => ItemType::Hotel,
+                'name' => 'Tanjay Riverside Inn',
+                'slug' => 'tanjay-riverside-inn',
+                'description' => 'Quiet rooms on the Tanjay River, with outrigger boat trips from the inn\'s own landing.',
+                'status' => ItemStatus::Approved,
+                'profile' => [
+                    'max_adults' => 2,
+                    'amenities' => ['Wi-Fi', 'Air conditioning', 'River landing', 'Breakfast included'],
+                    'check_in_time' => '14:00:00',
+                    'check_out_time' => '12:00:00',
+                ],
+                'stops' => [],
+                'media' => [
+                    ['path' => 'items/tanjay-riverside-inn/river-view.jpg', 'file_name' => 'river-view.jpg', 'featured' => true, 'description' => 'Outrigger boats moored along a quiet tree-lined river'],
+                ],
+                'options' => [
+                    ['name' => 'River Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 150000, 'min_nights' => 1, 'max_nights' => 14, 'batch_quantity' => 4],
                 ],
             ],
         ];
@@ -668,8 +834,8 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 2, 'location' => 'Apo Island Marine Sanctuary', 'country_code' => 'PH', 'starts_on' => '2026-11-24', 'ends_on' => '2026-11-24', 'latitude' => 9.073900, 'longitude' => 123.264700],
                 ],
                 'media' => [
-                    ['path' => 'items/apo-island-dive-snorkel/sea-turtle.jpg', 'file_name' => 'sea-turtle.jpg', 'featured' => true],
-                    ['path' => 'items/apo-island-dive-snorkel/reef.jpg', 'file_name' => 'reef.jpg', 'featured' => false],
+                    ['path' => 'items/apo-island-dive-snorkel/sea-turtle.jpg', 'file_name' => 'sea-turtle.jpg', 'featured' => true, 'description' => 'A sea turtle resting among soft corals off Apo Island'],
+                    ['path' => 'items/apo-island-dive-snorkel/reef.jpg', 'file_name' => 'reef.jpg', 'featured' => false, 'description' => 'Branching coral on a shallow reef'],
                 ],
                 'options' => [
                     ['name' => 'Solo', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 149900, 'batch_quantity' => 20],
@@ -691,8 +857,8 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/dauin-beach-villas/pool.jpg', 'file_name' => 'pool.jpg', 'featured' => true],
-                    ['path' => 'items/dauin-beach-villas/villa.jpg', 'file_name' => 'villa.jpg', 'featured' => false],
+                    ['path' => 'items/dauin-beach-villas/pool.jpg', 'file_name' => 'pool.jpg', 'featured' => true, 'description' => 'Palm trees reflected in the clear water of the pool'],
+                    ['path' => 'items/dauin-beach-villas/villa.jpg', 'file_name' => 'villa.jpg', 'featured' => false, 'description' => 'Thatched beach cottages over calm water, a boat moored alongside'],
                 ],
                 'options' => [
                     ['name' => 'Garden Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 250000, 'min_nights' => 1, 'max_nights' => 21, 'batch_quantity' => 4],
@@ -713,7 +879,7 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/singapore-evisa/marina-bay.jpg', 'file_name' => 'marina-bay.jpg', 'featured' => true],
+                    ['path' => 'items/singapore-evisa/marina-bay.jpg', 'file_name' => 'marina-bay.jpg', 'featured' => true, 'description' => 'The lotus-shaped ArtScience Museum on Marina Bay'],
                 ],
                 'options' => [
                     ['name' => 'e-Visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 42900],
@@ -739,7 +905,7 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 1, 'location' => 'Dauin River Mouth', 'country_code' => 'PH', 'starts_on' => '2026-11-26', 'ends_on' => '2026-11-26', 'latitude' => 9.194000, 'longitude' => 123.265000],
                 ],
                 'media' => [
-                    ['path' => 'items/dauin-mangrove-kayak/mangrove.jpg', 'file_name' => 'mangrove.jpg', 'featured' => true],
+                    ['path' => 'items/dauin-mangrove-kayak/mangrove.jpg', 'file_name' => 'mangrove.jpg', 'featured' => true, 'description' => 'A kayaker paddling between mangrove trees'],
                 ],
                 'options' => [
                     ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 69900, 'batch_quantity' => 12],
@@ -762,6 +928,51 @@ class CatalogSeeder extends Seeder
                 'media' => [],
                 'options' => [
                     ['name' => 'Dorm Bed', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 50000, 'min_nights' => 1, 'max_nights' => 14, 'batch_quantity' => 8],
+                ],
+            ],
+            [
+                'type' => ItemType::Tour,
+                'name' => 'Dauin Muck Diving Weekend',
+                'slug' => 'dauin-muck-diving',
+                'description' => 'Two days of guided shore and boat dives on Dauin\'s black-sand slopes, known for nudibranchs and frogfish.',
+                'status' => ItemStatus::Draft,
+                'profile' => [
+                    'max_adults' => 6,
+                    'max_kids' => 0,
+                    'baggage_allowance_kg' => null,
+                    'meeting_point' => 'Dauin Poblacion Beach',
+                    'inclusions' => ['Four guided dives', 'Tanks and weights', 'Lunch both days'],
+                    'departs_on' => '2027-02-20',
+                    'returns_on' => '2027-02-21',
+                ],
+                'stops' => [
+                    ['sequence' => 1, 'location' => 'Dauin Marine Sanctuary', 'country_code' => 'PH', 'starts_on' => '2027-02-20', 'ends_on' => '2027-02-21', 'latitude' => 9.191000, 'longitude' => 123.265000],
+                ],
+                'media' => [
+                    ['path' => 'items/dauin-muck-diving/nudibranch.jpg', 'file_name' => 'nudibranch.jpg', 'featured' => false, 'description' => 'A green-striped nudibranch with orange gills on the reef'],
+                ],
+                'options' => [
+                    ['name' => 'Diver', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 349900, 'batch_quantity' => 6],
+                ],
+            ],
+            [
+                'type' => ItemType::Visa,
+                'name' => 'Schengen Visa Assistance',
+                'slug' => 'schengen-visa-assistance',
+                'description' => 'Short-stay Schengen visa applications, from booking the appointment to the interview checklist.',
+                'status' => ItemStatus::Approved,
+                'profile' => [
+                    'processing_days_min' => 15,
+                    'processing_days_max' => 30,
+                    'validity_days' => 90,
+                    'requirements' => ['Valid passport (3+ months past the trip)', 'Travel insurance', 'Proof of accommodation', 'Bank statements'],
+                ],
+                'stops' => [],
+                'media' => [
+                    ['path' => 'items/schengen-visa-assistance/eiffel-tower.jpg', 'file_name' => 'eiffel-tower.jpg', 'featured' => true, 'description' => 'The Eiffel Tower framed by spring blossoms'],
+                ],
+                'options' => [
+                    ['name' => 'Short-stay visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 99900],
                 ],
             ],
         ];
@@ -793,8 +1004,8 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 2, 'location' => 'Mabinay Caves', 'country_code' => 'PH', 'starts_on' => '2026-11-27', 'ends_on' => '2026-11-27', 'latitude' => 9.725800, 'longitude' => 122.918600],
                 ],
                 'media' => [
-                    ['path' => 'items/mabinay-caves-adventure/cave-entrance.jpg', 'file_name' => 'cave-entrance.jpg', 'featured' => true],
-                    ['path' => 'items/mabinay-caves-adventure/stalactites.jpg', 'file_name' => 'stalactites.jpg', 'featured' => false],
+                    ['path' => 'items/mabinay-caves-adventure/cave-entrance.jpg', 'file_name' => 'cave-entrance.jpg', 'featured' => true, 'description' => 'Daylight falling through a cave opening onto green plants'],
+                    ['path' => 'items/mabinay-caves-adventure/stalactites.jpg', 'file_name' => 'stalactites.jpg', 'featured' => false, 'description' => 'Stalactites hanging over a lit walkway inside a cave'],
                 ],
                 'options' => [
                     ['name' => 'Solo', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 119900, 'batch_quantity' => 16],
@@ -816,8 +1027,8 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/bayawan-sunrise-hotel/lobby.jpg', 'file_name' => 'lobby.jpg', 'featured' => true],
-                    ['path' => 'items/bayawan-sunrise-hotel/family-room.jpg', 'file_name' => 'family-room.jpg', 'featured' => false],
+                    ['path' => 'items/bayawan-sunrise-hotel/lobby.jpg', 'file_name' => 'lobby.jpg', 'featured' => true, 'description' => 'A long white lobby with sofas under crystal chandeliers'],
+                    ['path' => 'items/bayawan-sunrise-hotel/family-room.jpg', 'file_name' => 'family-room.jpg', 'featured' => false, 'description' => 'A hotel room with two single beds and a writing desk'],
                 ],
                 'options' => [
                     ['name' => 'Standard Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 200000, 'min_nights' => 1, 'max_nights' => 30, 'batch_quantity' => 5],
@@ -838,7 +1049,7 @@ class CatalogSeeder extends Seeder
                 ],
                 'stops' => [],
                 'media' => [
-                    ['path' => 'items/vietnam-evisa/ha-long-bay.jpg', 'file_name' => 'ha-long-bay.jpg', 'featured' => true],
+                    ['path' => 'items/vietnam-evisa/ha-long-bay.jpg', 'file_name' => 'ha-long-bay.jpg', 'featured' => true, 'description' => 'Limestone islands rising from the water of Ha Long Bay'],
                 ],
                 'options' => [
                     ['name' => 'e-Visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 34900],
@@ -864,7 +1075,7 @@ class CatalogSeeder extends Seeder
                     ['sequence' => 1, 'location' => 'Bayawan Boulevard', 'country_code' => 'PH', 'starts_on' => '2026-11-29', 'ends_on' => '2026-11-29', 'latitude' => 9.362000, 'longitude' => 122.801000],
                 ],
                 'media' => [
-                    ['path' => 'items/bayawan-heritage-sunset/boulevard.jpg', 'file_name' => 'boulevard.jpg', 'featured' => true],
+                    ['path' => 'items/bayawan-heritage-sunset/boulevard.jpg', 'file_name' => 'boulevard.jpg', 'featured' => true, 'description' => 'A fisherman pushing a net through the shallows off Bayawan boulevard at dusk'],
                 ],
                 'options' => [
                     ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 59900, 'batch_quantity' => 15],
@@ -887,6 +1098,51 @@ class CatalogSeeder extends Seeder
                 'media' => [],
                 'options' => [
                     ['name' => 'Single Room', 'mode' => AvailabilityMode::Nightly, 'price_minor' => 6500, 'min_nights' => 1, 'max_nights' => 14, 'batch_quantity' => 3],
+                ],
+            ],
+            [
+                'type' => ItemType::Tour,
+                'name' => 'Bayawan Mangrove & Bird Watching',
+                'slug' => 'bayawan-mangrove',
+                'description' => 'A guided morning walk through the Bayawan mangroves, spotting herons and kingfishers.',
+                'status' => ItemStatus::Draft,
+                'profile' => [
+                    'max_adults' => 10,
+                    'max_kids' => 4,
+                    'baggage_allowance_kg' => null,
+                    'meeting_point' => 'Bayawan City Hall',
+                    'inclusions' => ['Local guide', 'Binoculars', 'Merienda'],
+                    'departs_on' => '2027-02-27',
+                    'returns_on' => '2027-02-27',
+                ],
+                'stops' => [
+                    ['sequence' => 1, 'location' => 'Bayawan Mangrove Park', 'country_code' => 'PH', 'starts_on' => '2027-02-27', 'ends_on' => '2027-02-27', 'latitude' => 9.370000, 'longitude' => 122.810000],
+                ],
+                'media' => [
+                    ['path' => 'items/bayawan-mangrove/heron.jpg', 'file_name' => 'heron.jpg', 'featured' => false, 'description' => 'A striated heron wading in shallow water'],
+                ],
+                'options' => [
+                    ['name' => 'Per person', 'mode' => AvailabilityMode::Capacity, 'price_minor' => 49900, 'batch_quantity' => 15],
+                ],
+            ],
+            [
+                'type' => ItemType::Visa,
+                'name' => 'United Kingdom Visitor Visa',
+                'slug' => 'uk-visitor-visa',
+                'description' => 'Standard visitor visa applications for the United Kingdom, with document checks before the biometrics appointment.',
+                'status' => ItemStatus::Approved,
+                'profile' => [
+                    'processing_days_min' => 15,
+                    'processing_days_max' => 21,
+                    'validity_days' => 180,
+                    'requirements' => ['Valid passport', 'Bank statements for the last 6 months', 'Proof of employment', 'Travel itinerary'],
+                ],
+                'stops' => [],
+                'media' => [
+                    ['path' => 'items/uk-visitor-visa/tower-bridge.jpg', 'file_name' => 'tower-bridge.jpg', 'featured' => true, 'description' => 'Tower Bridge lit up over the Thames at dusk'],
+                ],
+                'options' => [
+                    ['name' => 'Standard visitor visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 109900],
                 ],
             ],
         ];

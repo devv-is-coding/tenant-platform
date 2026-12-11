@@ -99,6 +99,7 @@ enum AuditAction: string
     case ItemRejected = 'item.rejected';
     case ItemPublished = 'item.published';
     case ItemUnpublished = 'item.unpublished';
+    case ItemRecalled = 'item.recalled';
 
     case MediaUploaded = 'media.uploaded';
     case MediaDeleted = 'media.deleted';

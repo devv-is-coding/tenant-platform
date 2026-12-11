@@ -116,14 +116,14 @@ test('staff write a tour, give it a stop and an option, and send it for approval
         ->and(fn () => app(ListingApprovalAction::class)->approve($staff, $tour))->toThrow(AuthorizationException::class);
 });
 
-test('a manager sending their own listing is told it is approved, and where to put it on sale', function () {
+test('a manager sending their own listing is told it is approved, and to publish it', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
     $tour = withinTenant($tenant, fn (): Item => readyTour());
 
     listingPage($tenant, $manager, ['listing' => $tour->id])
         ->call('submit')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $event === 'toast-show' && $params['slots']['text'] === 'Hokkaido Winter Tour is approved. Put it on sale from Listing approvals.');
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $event === 'toast-show' && $params['slots']['text'] === 'Hokkaido Winter Tour is approved. Publish it to put it on sale.');
 
     expect($tour->fresh()?->item_status)->toBe(ItemStatus::Approved);
 });
@@ -184,6 +184,35 @@ test('an empty listing lists what it still needs, and is not sent', function () 
         ->and($tour->fresh()?->item_status)->toBe(ItemStatus::Draft);
 });
 
+test('a listing short of what sending needs offers Send as a reachable outline with how much is done, in the aside and the phone bar', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, function (): Item {
+        $tour = draftTour();
+        Option::factory()->for($tour)->create();
+
+        return $tour;
+    });
+
+    $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id]);
+    $html = $page->html();
+
+    $page->assertSeeHtml('data-test="send-bar"')
+        ->assertSeeInOrder(['Send for approval', '· 1 of 3 done', 'Send for approval', '· 1 of 3 done']);
+
+    expect([substr_count($html, 'aria-disabled="true"'), substr_count($html, "name: 'send-listing'")])->toBe([2, 0]);
+});
+
+test('a ready listing\'s Send opens the confirmation, in the aside and the phone bar', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => readyTour());
+
+    $html = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->assertDontSee('of 3 done')
+        ->html();
+
+    expect([substr_count($html, 'aria-disabled="true"'), substr_count($html, "name: 'send-listing'")])->toBe([0, 2]);
+});
+
 test('a listing a manager sent back shows the reason once, above sending, with who sent it back and when', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $manager = User::factory()->role(Role::Manager)->for($tenant)->create(['first_name' => 'Rosa', 'middle_name' => null, 'last_name' => 'Villanueva']);
@@ -225,6 +254,20 @@ test('the unsaved-changes line watches every detail field in the browser', funct
 
     expect($expression)->toStartWith('$dirty(')->toEndWith(')')
         ->toContain('name')->toContain('description')->toContain('meeting_point');
+});
+
+test('an empty table has no header row, and a row\'s buttons name the row for screen readers', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    [$empty, $ready] = withinTenant($tenant, fn (): array => [draftTour(), readyTour()]);
+
+    listingPage($tenant, $staff, ['listing' => $empty->id])
+        ->assertSee(['No stops yet.', 'No options yet.'])
+        ->assertDontSee('On the map');
+
+    listingPage($tenant, $staff, ['listing' => $ready->id])
+        ->assertSee('On the map')
+        ->assertSeeHtml(['Edit<span class="sr-only"> Sapporo</span>', 'Remove<span class="sr-only"> Sapporo</span>', 'Turn off<span class="sr-only"> Standard seat</span>']);
 });
 
 test('a stop outside the tour\'s dates is refused, under the stop form\'s own field', function () {
@@ -328,6 +371,136 @@ test('featuring another image offers to undo it, which features the one before a
     expect([$featuredAfter, $tour->featuredMedia()->value('id')])->toBe([$after->id, $before->id]);
 });
 
+test('staff describe a photo, and the description is its alt text; cleared, the photo is named by its place', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    [$tour, $photo] = withinTenant($tenant, function (): array {
+        $tour = draftTour();
+        Media::factory()->for($tour)->featured()->create();
+
+        return [$tour, Media::factory()->for($tour)->create(['sort_order' => 2])];
+    });
+
+    $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('describeMedia', $photo->id)
+        ->set('media_description', '  Snow lanterns along the Otaru canal  ')
+        ->call('saveDescription')
+        ->assertHasNoErrors()
+        ->assertSeeHtml('alt="Snow lanterns along the Otaru canal"');
+    $described = $photo->fresh()?->description;
+
+    $page->call('describeMedia', $photo->id)
+        ->set('media_description', ' ')
+        ->call('saveDescription')
+        ->assertSeeHtml('alt="Hokkaido Winter Tour, photo 2"');
+
+    expect([$described, $photo->fresh()?->description])->toBe(['Snow lanterns along the Otaru canal', null]);
+});
+
+test('a photo description over 255 characters is refused', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    [$tour, $photo] = withinTenant($tenant, function (): array {
+        $tour = draftTour();
+
+        return [$tour, Media::factory()->for($tour)->create()];
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('describeMedia', $photo->id)
+        ->set('media_description', str_repeat('a', 256))
+        ->call('saveDescription')
+        ->assertHasErrors(['media_description' => 'Keep the description to 255 characters.']);
+
+    expect($photo->fresh()?->description)->toBeNull();
+});
+
+test('only the listing\'s own photos are described, and only while it can be changed', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    [$tour, $elsewhere, $pending] = withinTenant($tenant, function (): array {
+        $pending = Item::factory()->pending()->create();
+        TourProfile::factory()->for($pending)->create();
+
+        return [draftTour(), Media::factory()->for(draftTour())->create(), Media::factory()->for($pending)->create()];
+    });
+
+    listingPage($tenant, $staff, ['listing' => $tour->id])
+        ->call('describeMedia', $elsewhere->id)
+        ->assertNotFound();
+
+    listingPage($tenant, $staff, ['listing' => $pending->item_id])
+        ->call('describeMedia', $pending->id)
+        ->assertForbidden();
+});
+
+test('staff move a stop earlier or later on the route; the first goes no earlier', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    [$tour, $otaru] = withinTenant($tenant, function (): array {
+        $tour = readyTour();
+        $removed = ItineraryStop::factory()->for($tour)->create(['location' => 'Hakodate', 'sequence' => 2]);
+        $removed->delete();
+        $otaru = ItineraryStop::factory()->for($tour)->create(['location' => 'Otaru', 'sequence' => 3]);
+        ItineraryStop::factory()->for($tour)->create(['location' => 'Niseko', 'sequence' => 4]);
+
+        return [$tour, $otaru];
+    });
+    $route = fn (): array => $tour->itineraryStops()->pluck('location')->all();
+
+    $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('moveStop', $otaru->id, -1);
+    $afterEarlier = $route();
+
+    $page->call('moveStop', $otaru->id, -1);
+    $atTheStart = $route();
+
+    $page->call('moveStop', $otaru->id, 1)
+        ->assertSeeInOrder(['1. Sapporo', '2. Otaru', '3. Niseko']);
+
+    expect([$afterEarlier, $atTheStart, $route()])->toBe([
+        ['Otaru', 'Sapporo', 'Niseko'],
+        ['Otaru', 'Sapporo', 'Niseko'],
+        ['Sapporo', 'Otaru', 'Niseko'],
+    ]);
+});
+
+test('staff move a gallery file earlier or later; the featured image stays featured', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    [$tour, $featured, $second] = withinTenant($tenant, function (): array {
+        $tour = draftTour();
+        $featured = Media::factory()->for($tour)->featured()->create(['file_name' => 'sapporo.jpg']);
+        $second = Media::factory()->for($tour)->create(['file_name' => 'otaru.jpg']);
+        Media::factory()->for($tour)->create(['file_name' => 'niseko.jpg']);
+
+        return [$tour, $featured, $second];
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('moveMedia', $second->id, -1)
+        ->call('moveMedia', $featured->id, 1)
+        ->assertSeeInOrder(['otaru.jpg', 'niseko.jpg', 'sapporo.jpg']);
+
+    expect([$tour->media()->pluck('file_name')->all(), $tour->featuredMedia()->value('id')])
+        ->toBe([['otaru.jpg', 'niseko.jpg', 'sapporo.jpg'], $featured->id]);
+});
+
+test('a waiting listing\'s stops and gallery are not reordered', function (string $method, Closure $target) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, function (): Item {
+        $tour = readyTour();
+        ItineraryStop::factory()->for($tour)->create(['location' => 'Otaru', 'sequence' => 5]);
+        Media::factory()->for($tour)->create();
+        $tour->forceFill(['item_status' => ItemStatus::Pending])->save();
+
+        return $tour;
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call($method, withinTenant($tenant, fn (): int => $target($tour)), -1)
+        ->assertForbidden();
+})->with([
+    'a stop' => ['moveStop', fn (Item $tour): int => $tour->itineraryStops()->where('location', 'Otaru')->value('id')],
+    'a file' => ['moveMedia', fn (Item $tour): int => $tour->media()->whereNull('featured_for_item_id')->value('id')],
+]);
+
 test('turning an option off offers to undo it, which turns it back on', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $tour = withinTenant($tenant, fn (): Item => readyTour());
@@ -387,6 +560,134 @@ test('a listing waiting for approval cannot be changed from its page, and tells 
     expect($pending->fresh()?->name)->toBe('Before');
 });
 
+test('a manager approves a waiting listing on its page, then publishes it', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
+    $tour = withinTenant($tenant, function (): Item {
+        $tour = readyTour();
+        $tour->forceFill(['item_status' => ItemStatus::Pending])->save();
+
+        return $tour;
+    });
+
+    $page = listingPage($tenant, $manager, ['listing' => $tour->id])
+        ->call('approve')
+        ->assertSee('Approved, not on sale yet');
+    $approved = [$tour->fresh()?->item_status, $tour->fresh()?->approved_by];
+
+    $page->call('publish')->assertSee('On sale in the app');
+
+    expect([...$approved, $tour->fresh()?->item_status])->toBe([ItemStatus::Approved, $manager->id, ItemStatus::Published]);
+});
+
+test('a manager sends a waiting listing back from its page with what to change, and the writer can edit it again', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, function (): Item {
+        $tour = readyTour();
+        $tour->forceFill(['item_status' => ItemStatus::Pending])->save();
+
+        return $tour;
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Manager)->for($tenant)->create(), ['listing' => $tour->id])
+        ->call('confirmReject')
+        ->set('rejection_reason', ' ')
+        ->call('reject')
+        ->assertHasErrors(['rejection_reason' => 'Tell the writer what to change.'])
+        ->set('rejection_reason', 'Add the ferry to Otaru.')
+        ->call('reject')
+        ->assertHasNoErrors()
+        ->assertSee(['Add the ferry to Otaru.', 'Save details']);
+
+    expect($tour->fresh()?->only(['item_status', 'rejection_reason']))->toBe(['item_status' => ItemStatus::Rejected, 'rejection_reason' => 'Add the ferry to Otaru.']);
+});
+
+test('the writer takes a waiting listing back to change it: it is a draft again, and the record says so', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $writer = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $tour = withinTenant($tenant, function () use ($writer): Item {
+        $tour = readyTour();
+        $tour->forceFill(['created_by' => $writer->id])->save();
+        app(ListingApprovalAction::class)->submit($writer, $tour);
+
+        return $tour;
+    });
+
+    listingPage($tenant, $writer, ['listing' => $tour->id])
+        ->assertSee('Take back to change')
+        ->call('recall')
+        ->assertSee(['Save details', 'Taken back to change']);
+
+    expect($tour->fresh()?->only(['item_status', 'submitted_at']))->toBe(['item_status' => ItemStatus::Draft, 'submitted_at' => null])
+        ->and(AuditEvent::query()->where('action', AuditAction::ItemRecalled)->sole()->actor_id)->toBe($writer->id);
+});
+
+test('only the writer takes a listing back, and only while it waits', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $writer = User::factory()->role(Role::Staff)->for($tenant)->create();
+    [$pending, $approved] = withinTenant($tenant, function () use ($writer): array {
+        $pending = readyTour();
+        $approved = readyTour();
+        $pending->forceFill(['created_by' => $writer->id, 'item_status' => ItemStatus::Pending])->save();
+        $approved->forceFill(['created_by' => $writer->id, 'item_status' => ItemStatus::Approved])->save();
+
+        return [$pending, $approved];
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $pending->id])
+        ->assertDontSee('Take back to change')
+        ->call('recall')
+        ->assertForbidden();
+
+    listingPage($tenant, $writer, ['listing' => $approved->id])
+        ->assertDontSee('Take back to change')
+        ->call('recall')
+        ->assertHasErrors(['status']);
+
+    expect([$pending->fresh()?->item_status, $approved->fresh()?->item_status])->toBe([ItemStatus::Pending, ItemStatus::Approved]);
+});
+
+test('staff cannot approve, send back or publish from a listing\'s page', function (ItemStatus $status, string $method) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, function () use ($status): Item {
+        $tour = readyTour();
+        $tour->forceFill(['item_status' => $status])->save();
+
+        return $tour;
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->assertDontSeeHtml(['wire:click="approve"', 'wire:click="confirmReject"', 'publish-listing'])
+        ->set('rejection_reason', 'Add the ferry to Otaru.')
+        ->call($method)
+        ->assertForbidden();
+
+    expect($tour->fresh()?->item_status)->toBe($status);
+})->with([
+    'approve' => [ItemStatus::Pending, 'approve'],
+    'send back' => [ItemStatus::Pending, 'reject'],
+    'publish' => [ItemStatus::Approved, 'publish'],
+]);
+
+test('a listing\'s record lists its way through approval in order, with who took each step', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
+    $tour = withinTenant($tenant, function () use ($staff, $manager): Item {
+        $tour = readyTour();
+        $workflow = app(ListingApprovalAction::class);
+        $workflow->submit($staff, $tour);
+        $workflow->reject($manager, $tour, ['rejection_reason' => 'Add the ferry to Otaru.']);
+        $workflow->submit($staff, $tour);
+        $workflow->approve($manager, $tour);
+
+        return $tour;
+    });
+
+    listingPage($tenant, $staff, ['listing' => $tour->id])
+        ->assertSeeInOrder(['Record', 'Sent for approval', "by {$staff->full_name}", 'Sent back', "by {$manager->full_name}", 'Sent for approval', "by {$staff->full_name}", 'Approved', "by {$manager->full_name}"]);
+});
+
 test('a listing on sale reads as a summary, and tells staff who can change it and how', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $tour = withinTenant($tenant, function (): Item {
@@ -436,6 +737,7 @@ test('staff delete a published listing from its page: it leaves the catalog, and
     });
 
     listingPage($tenant, $staff, ['listing' => $tour->id])
+        ->assertSeeHtml('aria-label="More for Hokkaido Winter Tour"')
         ->assertSee(['Delete listing', 'It is on sale in the app now.'])
         ->set('delete_reason', 'The season has ended.')
         ->call('deleteListing')

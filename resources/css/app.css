@@ -238,6 +238,16 @@ box, a strip its bottom padding reserves, so it stays with the sticky bar and
 never overlaps a page's content, in the app shell's Flux grid or on a public
 page alike. Its left edge follows the page content's.
 */
+/*
+The sticky bar's full height on a wide screen: Flux's 3.5rem row plus the band's
+1.75rem (a phone's bar is shorter, so it is clear there too). Sticky asides sit
+below it, and anchor jumps and scrollIntoView stop clear of it.
+*/
+:root {
+    --app-header: 5.25rem;
+    scroll-padding-top: var(--app-header);
+}
+
 /* Flux makes the bar sticky from Alpine; relative anchors the band until then. */
 [data-passport-bar] {
     position: relative;
@@ -458,6 +468,21 @@ open in the top layer and keep their normal colours.
 
 [data-passport-bar] [data-flux-navbar-items]:focus-visible {
     outline-color: var(--color-white);
+}
+
+/*
+The bar's links go without their icons, so a manager's or the Admin's full row
+fits at 1440px without scrolling sideways (UX-7); the header's container stops
+at 115rem, so a wider screen gives them no more room. The agency's name is left
+to the security band under the bar (x-app-chrome) for the same reason. The
+bell and the mobile drawer keep their icons.
+*/
+[data-passport-bar] [data-app-nav] [data-flux-navbar-items] > div.relative:first-child {
+    display: none;
+}
+
+[data-passport-bar] [data-app-nav] [data-flux-navbar-items] > [data-content] {
+    margin-inline-start: 0;
 }
 
 /* The count beside a navigation link: a white pill on the maroon cover. */

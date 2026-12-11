@@ -43,17 +43,10 @@
     <x-app-logo :href="route($homeRoute)" class="max-md:[&>div:last-child]:hidden" wire:navigate />
 
     {{--
-        Which agency a staff member is signed in to, carried over from the
-        tenant dashboard's own header so that context is not lost.
+        Which agency a staff member is signed in to is printed in the security
+        band under the bar ($band), not in the bar's row, which a manager's or
+        the Admin's links fill (UX-7).
     --}}
-    @if (tenancy()->initialized)
-        <flux:separator vertical class="me-4 my-3 bg-white/25! max-md:hidden" />
-
-        <flux:text class="me-4 truncate font-semibold text-white! max-md:hidden">
-            {{ tenant('name') ?? tenant('id') }}
-        </flux:text>
-    @endif
-
     {!! $navigation['bar'] !!}
 
     <flux:spacer />

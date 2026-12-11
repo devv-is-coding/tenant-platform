@@ -110,6 +110,15 @@ class ItemPolicy extends AgencyPolicy
     }
 
     /**
+     * Determine whether the user can take a listing they wrote back from
+     * waiting for approval, to change it (UX-7). Only its writer can.
+     */
+    public function recall(User $user, Item $item): bool
+    {
+        return $this->isStaffOfCurrentAgency($user) && $item->created_by === $user->id;
+    }
+
+    /**
      * Determine whether the user can approve or reject a listing.
      */
     public function decide(User $user, Item $item): bool

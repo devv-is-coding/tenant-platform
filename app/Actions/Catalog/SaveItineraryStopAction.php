@@ -18,8 +18,9 @@ use Illuminate\Validation\Validator as ValidatorInstance;
  * each stop is on the map (TS-3, defect 11: the legacy had coordinate
  * columns and never filled one).
  *
- * The stops follow their listing: added, changed and removed only while it
- * is a draft or was rejected, and each stay inside the tour's own dates.
+ * The stops follow their listing: added, changed, reordered and removed
+ * only while it is a draft or was rejected, and each stay inside the tour's
+ * own dates.
  * Placing a stop on the map works whatever the listing's status, and needs
  * ItineraryMap. Each change is recorded against the tour.
  */
@@ -85,6 +86,40 @@ class SaveItineraryStopAction
         $stop->delete();
 
         $this->auditRecorder->recordTenantEvent(AuditAction::ItemUpdated, $actor, subject: $tour, description: __('Stop :location removed from :item.', ['location' => $stop->location, 'item' => $tour->name]));
+    }
+
+    /**
+     * Move a stop one place earlier (-1) or later (1) on the route, swapping
+     * it with its neighbour (UX-7). The first stop goes no earlier and the
+     * last no later.
+     *
+     * Each stop's sequence is unique on the tour, so the two pass through a
+     * sequence no stop has had, then take each other's.
+     */
+    public function move(User $actor, ItineraryStop $stop, int $by): void
+    {
+        $tour = $this->tourOf($stop);
+        Gate::forUser($actor)->authorize('update', $tour);
+
+        DB::transaction(function () use ($actor, $tour, $stop, $by): void {
+            $route = ItineraryStop::query()->where('item_id', $tour->id)->orderBy('sequence')->lockForUpdate()->get()->values();
+            $index = $route->search(fn (ItineraryStop $candidate): bool => $candidate->id === $stop->id);
+            $moving = $index === false ? null : $route->get($index);
+            $neighbour = $index === false ? null : $route->get($index + ($by < 0 ? -1 : 1));
+
+            if ($moving === null || $neighbour === null) {
+                return;
+            }
+
+            [$from, $to] = [$moving->sequence, $neighbour->sequence];
+            $moving->forceFill(['sequence' => ItineraryStop::nextSequenceFor($tour)])->save();
+            $neighbour->forceFill(['sequence' => $from])->save();
+            $moving->forceFill(['sequence' => $to])->save();
+
+            $this->auditRecorder->recordTenantEvent(AuditAction::ItemUpdated, $actor, subject: $tour, description: $by < 0
+                ? __('Stop :location on :item moved earlier.', ['location' => $moving->location, 'item' => $tour->name])
+                : __('Stop :location on :item moved later.', ['location' => $moving->location, 'item' => $tour->name]));
+        });
     }
 
     /**
