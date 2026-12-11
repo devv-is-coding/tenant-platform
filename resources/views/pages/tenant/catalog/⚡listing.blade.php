@@ -15,6 +15,7 @@ use App\Enums\ItemStatus;
 use App\Enums\ItemType;
 use App\Enums\MediaType;
 use App\Enums\PlanFeature;
+use App\Models\AuditEvent;
 use App\Models\BookingQuestion;
 use App\Models\Item;
 use App\Models\ItineraryStop;
@@ -24,6 +25,7 @@ use App\Models\Settings;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Catalog\ListingReadiness;
+use Carbon\CarbonInterface;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -808,6 +810,47 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
+     * Get the listing's way through approval, oldest first, from the audit
+     * log: who wrote, sent, approved, sent back or published it, and when.
+     * Only the last eight steps are shown; the audit log keeps them all.
+     *
+     * @return list<array{label: string, by: string|null, at: CarbonInterface}>
+     */
+    #[Computed]
+    public function record(): array
+    {
+        if ($this->listing === null) {
+            return [];
+        }
+
+        $labels = [
+            AuditAction::ItemCreated->value => __('Written'),
+            AuditAction::ItemSubmitted->value => __('Sent for approval'),
+            AuditAction::ItemApproved->value => __('Approved'),
+            AuditAction::ItemRejected->value => __('Sent back'),
+            AuditAction::ItemPublished->value => __('Published'),
+            AuditAction::ItemUnpublished->value => __('Taken off sale'),
+        ];
+
+        $events = AuditEvent::query()
+            ->where('subject_type', $this->listing->getMorphClass())
+            ->where('subject_id', $this->listing->id)
+            ->whereIn('action', array_keys($labels))
+            ->latest('id')
+            ->limit(8)
+            ->get()
+            ->reverse();
+
+        $names = User::query()->whereIn('id', $events->pluck('actor_id')->filter()->unique())->get()->mapWithKeys(fn (User $user): array => [$user->id => $user->full_name]);
+
+        return $events->map(fn (AuditEvent $event): array => [
+            'label' => $labels[$event->action->value],
+            'by' => $names[$event->actor_id] ?? $event->actor_label,
+            'at' => $event->created_at ?? now(),
+        ])->values()->all();
+    }
+
+    /**
      * Get the manager who sent a rejected listing back, if they still exist.
      */
     #[Computed]
@@ -1167,6 +1210,26 @@ new #[Title('Listing')] class extends Component {
                             </div>
                         </flux:card>
                     @endcan
+                @endif
+
+                @if ($this->record !== [])
+                    <section aria-labelledby="listing-record-heading" class="flex flex-col gap-3 border-t border-zinc-200 pt-4 dark:border-white/10" data-test="listing-record">
+                        <flux:heading level="2" id="listing-record-heading">{{ __('Record') }}</flux:heading>
+
+                        <ol class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm">
+                            @foreach ($this->record as $step)
+                                <li class="col-span-2 grid grid-cols-subgrid">
+                                    <time datetime="{{ $step['at']->toIso8601String() }}" class="text-zinc-500 tabular-nums dark:text-zinc-400">{{ $step['at']->toFormattedDateString() }}</time>
+                                    <span class="text-zinc-800 dark:text-white">
+                                        {{ $step['label'] }}
+                                        @if ($step['by'])
+                                            <span class="text-zinc-500 dark:text-zinc-400">{{ __('by :name', ['name' => $step['by']]) }}</span>
+                                        @endif
+                                    </span>
+                                </li>
+                            @endforeach
+                        </ol>
+                    </section>
                 @endif
             </aside>
         @endif

@@ -541,6 +541,25 @@ test('staff cannot approve, send back or publish from a listing\'s page', functi
     'publish' => [ItemStatus::Approved, 'publish'],
 ]);
 
+test('a listing\'s record lists its way through approval in order, with who took each step', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
+    $tour = withinTenant($tenant, function () use ($staff, $manager): Item {
+        $tour = readyTour();
+        $workflow = app(ListingApprovalAction::class);
+        $workflow->submit($staff, $tour);
+        $workflow->reject($manager, $tour, ['rejection_reason' => 'Add the ferry to Otaru.']);
+        $workflow->submit($staff, $tour);
+        $workflow->approve($manager, $tour);
+
+        return $tour;
+    });
+
+    listingPage($tenant, $staff, ['listing' => $tour->id])
+        ->assertSeeInOrder(['Record', 'Sent for approval', "by {$staff->full_name}", 'Sent back', "by {$manager->full_name}", 'Sent for approval', "by {$staff->full_name}", 'Approved', "by {$manager->full_name}"]);
+});
+
 test('a listing on sale reads as a summary, and tells staff who can change it and how', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $tour = withinTenant($tenant, function (): Item {
