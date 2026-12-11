@@ -799,6 +799,15 @@ new #[Title('Listing')] class extends Component {
     }
 
     /**
+     * Get how many of sending's checks the listing meets.
+     */
+    #[Computed]
+    public function readinessDone(): int
+    {
+        return collect($this->readiness)->where('met', true)->count();
+    }
+
+    /**
      * Get the manager who sent a rejected listing back, if they still exist.
      */
     #[Computed]
@@ -1068,7 +1077,7 @@ new #[Title('Listing')] class extends Component {
 
     <div class="grid gap-8 lg:grid-cols-3">
         @if ($this->listing)
-            <aside class="flex flex-col gap-4 lg:col-start-3 lg:row-start-1">
+            <aside class="flex flex-col gap-4 lg:sticky lg:top-6 lg:col-start-3 lg:row-start-1 lg:self-start">
                 @if ($this->listing->item_status === ItemStatus::Rejected && $this->listing->rejection_reason)
                     <x-tenant.listing-sent-back :listing="$this->listing" :rejected-by="$this->rejectedBy" />
                 @elseif (! $this->listing->item_status->isEditable())
@@ -1119,7 +1128,7 @@ new #[Title('Listing')] class extends Component {
 
                 @if ($this->listing->item_status->isEditable())
                     @can('submit', $this->listing)
-                        <flux:card class="flex flex-col gap-4">
+                        <flux:card id="listing-ready" class="flex scroll-mt-6 flex-col gap-4">
                             <div>
                                 <flux:heading size="lg" level="2">{{ __('Ready to send?') }}</flux:heading>
                                 <flux:text class="mt-1">{{ $this->publishesAtOnce ? __('Once these are done, publish it: your agency asks for no approval, so it goes on sale at once.') : __('Once these are done, send it to a manager for approval.') }}</flux:text>
@@ -1135,7 +1144,7 @@ new #[Title('Listing')] class extends Component {
                                                 <span class="sr-only">{{ __('(done)') }}</span>
                                             </flux:text>
                                         @else
-                                            <flux:link href="#listing-{{ $check['key'] }}" class="text-sm">
+                                            <flux:link href="#listing-{{ $check['key'] }}" class="text-sm" data-still-needed>
                                                 {{ $check['label'] }}
                                                 <span class="sr-only">{{ __('(still needed)') }}</span>
                                             </flux:link>
@@ -1148,11 +1157,9 @@ new #[Title('Listing')] class extends Component {
                             <flux:error name="status" />
 
                             <div class="flex flex-col gap-2">
-                                <flux:modal.trigger name="send-listing">
-                                    <flux:button variant="primary" icon="paper-airplane" class="w-full" :disabled="! $this->isReadyToSend" aria-describedby="listing-send-help">{{ $this->publishesAtOnce ? __('Publish now') : __('Send for approval') }}</flux:button>
-                                </flux:modal.trigger>
+                                <x-tenant.listing-send-button :ready="$this->isReadyToSend" :publishes-at-once="$this->publishesAtOnce" :done="$this->readinessDone" :total="count($this->readiness)" described-by="listing-send-help" />
 
-                                <flux:text size="sm" id="listing-send-help">{{ $this->isReadyToSend ? __('Your edits on this page are saved first.') : __('Finish the items above to send it.') }}</flux:text>
+                                <flux:text size="sm" id="listing-send-help" role="status">{{ $this->isReadyToSend ? __('Your edits on this page are saved first.') : __('Finish the items above to send it.') }}</flux:text>
                             </div>
                         </flux:card>
                     @endcan
@@ -1510,6 +1517,15 @@ new #[Title('Listing')] class extends Component {
             @endif
         </div>
     </div>
+
+    @if ($this->listing?->item_status->isEditable())
+        @can('submit', $this->listing)
+            {{-- On a phone the aside scrolls away above the form, so sending rides along the bottom edge. --}}
+            <div class="sticky bottom-0 z-10 -mx-gutter -mt-4 border-t border-zinc-200 bg-ground px-gutter py-3 lg:hidden dark:border-white/10" data-test="send-bar">
+                <x-tenant.listing-send-button :ready="$this->isReadyToSend" :publishes-at-once="$this->publishesAtOnce" :done="$this->readinessDone" :total="count($this->readiness)" described-by="listing-send-help" />
+            </div>
+        @endif
+    @endif
 
     @if ($this->listing)
         @if ($this->listing->item_status->isEditable())

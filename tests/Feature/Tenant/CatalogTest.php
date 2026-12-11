@@ -184,6 +184,35 @@ test('an empty listing lists what it still needs, and is not sent', function () 
         ->and($tour->fresh()?->item_status)->toBe(ItemStatus::Draft);
 });
 
+test('a listing short of what sending needs offers Send as a reachable outline with how much is done, in the aside and the phone bar', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, function (): Item {
+        $tour = draftTour();
+        Option::factory()->for($tour)->create();
+
+        return $tour;
+    });
+
+    $page = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id]);
+    $html = $page->html();
+
+    $page->assertSeeHtml('data-test="send-bar"')
+        ->assertSeeInOrder(['Send for approval', '· 1 of 3 done', 'Send for approval', '· 1 of 3 done']);
+
+    expect([substr_count($html, 'aria-disabled="true"'), substr_count($html, "name: 'send-listing'")])->toBe([2, 0]);
+});
+
+test('a ready listing\'s Send opens the confirmation, in the aside and the phone bar', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $tour = withinTenant($tenant, fn (): Item => readyTour());
+
+    $html = listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $tour->id])
+        ->assertDontSee('of 3 done')
+        ->html();
+
+    expect([substr_count($html, 'aria-disabled="true"'), substr_count($html, "name: 'send-listing'")])->toBe([0, 2]);
+});
+
 test('a listing a manager sent back shows the reason once, above sending, with who sent it back and when', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $manager = User::factory()->role(Role::Manager)->for($tenant)->create(['first_name' => 'Rosa', 'middle_name' => null, 'last_name' => 'Villanueva']);
