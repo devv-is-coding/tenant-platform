@@ -256,6 +256,20 @@ test('the unsaved-changes line watches every detail field in the browser', funct
         ->toContain('name')->toContain('description')->toContain('meeting_point');
 });
 
+test('an empty table has no header row, and a row\'s buttons name the row for screen readers', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    [$empty, $ready] = withinTenant($tenant, fn (): array => [draftTour(), readyTour()]);
+
+    listingPage($tenant, $staff, ['listing' => $empty->id])
+        ->assertSee(['No stops yet.', 'No options yet.'])
+        ->assertDontSee('On the map');
+
+    listingPage($tenant, $staff, ['listing' => $ready->id])
+        ->assertSee('On the map')
+        ->assertSeeHtml(['Edit<span class="sr-only"> Sapporo</span>', 'Remove<span class="sr-only"> Sapporo</span>', 'Turn off<span class="sr-only"> Standard seat</span>']);
+});
+
 test('a stop outside the tour\'s dates is refused, under the stop form\'s own field', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $tour = withinTenant($tenant, fn (): Item => draftTour());

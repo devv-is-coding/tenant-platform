@@ -54,7 +54,7 @@
         <flux:text class="whitespace-pre-line text-zinc-800 dark:text-white">{{ $listing->description }}</flux:text>
     @endif
 
-    <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+    <dl class="grid grid-cols-[max-content_1fr] gap-x-8 gap-y-3 text-sm">
         @foreach ($facts as $label => $value)
             <dt class="text-zinc-500 dark:text-zinc-400">{{ $label }}</dt>
             <dd>{{ $value }}</dd>
