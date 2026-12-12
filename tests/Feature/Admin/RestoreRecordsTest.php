@@ -117,6 +117,27 @@ test('restoring an agency user brings their account back', function () {
         ->and($event->subject_id)->toBe($staff->id);
 });
 
+test('restoring a revoked agency admin lets them sign in again, and a deactivated staff member stays off', function () {
+    $tenant = Tenant::factory()->create();
+    User::factory()->role(Role::Admin)->for($tenant)->create();
+    $revoked = User::factory()->role(Role::Admin)->for($tenant)->create();
+    $deactivated = User::factory()->role(Role::Staff)->for($tenant)->create(['is_active' => false]);
+    agencyPageForRestore($tenant)
+        ->call('confirmRevoke', $revoked->id)
+        ->set('revoke_reason', 'Left the agency.')
+        ->call('revokeAdmin')
+        ->assertHasNoErrors();
+    deleteThroughAgencyPage($tenant, 'user', $deactivated->id);
+    agencyPageForRestore($tenant)->call('confirmRestore', 'user', $revoked->id)->assertSee('They can sign in again.');
+    agencyPageForRestore($tenant)->call('confirmRestore', 'user', $deactivated->id)->assertSee('Their account stays deactivated');
+
+    restoreThroughAgencyPage($tenant, 'user', $revoked->id)->assertHasNoErrors();
+    restoreThroughAgencyPage($tenant, 'user', $deactivated->id)->assertHasNoErrors();
+
+    expect(User::find($revoked->id)?->is_active)->toBeTrue()
+        ->and(User::find($deactivated->id)?->is_active)->toBeFalse();
+});
+
 test('a record whose parent is still deleted is refused until the parent is restored', function (Closure $arrange, string $type, string $message) {
     [$tenant, $record] = $arrange();
 

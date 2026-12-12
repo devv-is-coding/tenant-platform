@@ -403,7 +403,9 @@ new class extends Component {
         return [
             'name' => app(RestoreRecordAction::class)->labelFor($record),
             'cascade' => match (true) {
-                $record instanceof User => __('They can sign in again.'),
+                $record instanceof User => $record->is_active || $record->role === Role::Admin
+                    ? __('They can sign in again.')
+                    : __("Their account stays deactivated: the agency's admin can reactivate it."),
                 $record instanceof Subscription => __('Invoices and payments deleted with it come back too. It stays cancelled: putting the agency on a plan is a separate step.'),
                 $record instanceof SubscriptionInvoice => __('Payments deleted with it come back too, and its paid amount is recalculated.'),
                 $record instanceof SubscriptionPayment => __('Its invoice\'s paid amount is recalculated with it.'),
