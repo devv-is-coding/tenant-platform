@@ -4,6 +4,7 @@ use App\Enums\PlanChangeRequestStatus;
 use App\Enums\PlanTier;
 use App\Enums\RestoreRequestStatus;
 use App\Enums\Role;
+use App\Enums\ScheduledJob;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionStatus;
 use App\Enums\TenantStatus;
@@ -16,8 +17,11 @@ use App\Models\SubscriptionPayment;
 use App\Models\Tenant;
 use App\Models\User;
 use App\ValueObjects\Money;
+use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -56,11 +60,70 @@ new #[Title('Dashboard')] class extends Component {
     private const RENEWAL_WINDOW_DAYS = 7;
 
     /**
+     * The scheduled job the run confirmation is open for, as its command.
+     */
+    public ?string $running_job = null;
+
+    /**
      * Mount the component.
      */
     public function mount(): void
     {
         $this->authorize('viewAny', Tenant::class);
+    }
+
+    /**
+     * Open the confirmation to run a scheduled job by hand.
+     */
+    public function confirmRunJob(string $job): void
+    {
+        $this->authorize('runScheduledJobs', Tenant::class);
+
+        $this->running_job = $this->scheduledJob($job)->value;
+
+        Flux::modal('run-job')->show();
+    }
+
+    /**
+     * Run the scheduled job the confirmation is open for, now, and report
+     * what its command did.
+     *
+     * Authorized here because Livewire's update requests do not re-run the
+     * console's route middleware.
+     */
+    public function runJob(): void
+    {
+        $this->authorize('runScheduledJobs', Tenant::class);
+
+        $job = $this->scheduledJob((string) $this->running_job);
+        $exitCode = Artisan::call($job->value);
+        $summary = Str::squish(Str::after(Artisan::output(), 'INFO'));
+
+        $this->reset('running_job');
+        Flux::modals()->close();
+        Flux::toast(
+            variant: $exitCode === 0 ? 'success' : 'danger',
+            text: $exitCode === 0
+                ? __(':job ran. :summary', ['job' => $job->label(), 'summary' => $summary])
+                : __(':job failed. :summary', ['job' => $job->label(), 'summary' => $summary]),
+        );
+    }
+
+    /**
+     * Get the scheduled job the run confirmation is open for.
+     */
+    #[Computed]
+    public function runningJob(): ?ScheduledJob
+    {
+        return ScheduledJob::tryFrom((string) $this->running_job);
+    }
+
+    /**
+     * Get the scheduled job a command names, refusing any other command.
+     */
+    private function scheduledJob(string $command): ScheduledJob
+    {
+        return ScheduledJob::tryFrom($command) ?? abort(404);
     }
 
     /**
@@ -754,4 +817,44 @@ new #[Title('Dashboard')] class extends Component {
             </flux:table>
         </section>
     @endif
+
+    {{-- Scheduled jobs, to run by hand when the scheduler is off --}}
+    <flux:card class="flex flex-col p-0!">
+        <div class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">
+            <flux:heading size="lg" level="2">{{ __('Scheduled jobs') }}</flux:heading>
+            <flux:text size="sm" class="mt-1">{{ __('The scheduler runs these on its own. Run one now by hand when it is off, or to see its effect at once.') }}</flux:text>
+        </div>
+
+        <ul class="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-700">
+            @foreach (ScheduledJob::cases() as $job)
+                <li wire:key="job-{{ $job->value }}" class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                    <div class="min-w-0">
+                        <span class="font-semibold text-zinc-800 dark:text-white">{{ $job->label() }}</span>
+                        <flux:text size="sm">{{ $job->description() }} · {{ $job->frequency() }}</flux:text>
+                    </div>
+
+                    <flux:button size="sm" icon="play" wire:click="confirmRunJob('{{ $job->value }}')">{{ __('Run now') }}</flux:button>
+                </li>
+            @endforeach
+        </ul>
+    </flux:card>
+
+    <flux:modal name="run-job" class="md:w-[28rem]">
+        @if ($this->runningJob)
+            <form wire:submit="runJob" class="space-y-6">
+                <div>
+                    <flux:heading size="lg">{{ __('Run ":job" now?', ['job' => $this->runningJob->label()]) }}</flux:heading>
+                    <flux:text class="mt-2">{{ $this->runningJob->description() }}</flux:text>
+                </div>
+
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close>
+                        <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                    </flux:modal.close>
+
+                    <flux:button type="submit" variant="primary">{{ __('Run now') }}</flux:button>
+                </div>
+            </form>
+        @endif
+    </flux:modal>
 </div>

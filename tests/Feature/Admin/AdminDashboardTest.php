@@ -3,19 +3,26 @@
 use App\Enums\AuditAction;
 use App\Enums\PlanTier;
 use App\Enums\Role;
+use App\Enums\ScheduledJob;
 use App\Enums\SubscriptionStatus;
 use App\Enums\TenantStatus;
+use App\Models\PlatformAuditEvent;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPayment;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Audit\AuditRecorder;
+use Illuminate\Console\Scheduling\Event as ScheduledEvent;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Stancl\Tenancy\Events\TenantCreated;
 
+use function Pest\Laravel\travelBack;
 use function Pest\Laravel\travelTo;
 
 beforeEach(function () {
@@ -179,6 +186,44 @@ test('a platform with no agencies says so and offers onboarding instead of empty
         ->assertSeeHtml('href="'.route('admin.tenants.create').'"')
         ->assertDontSee('Agencies by status')
         ->assertDontSee('Needs attention');
+});
+
+test('a super admin runs a scheduled job by hand and is told what it did', function () {
+    travelTo(now()->subYears(4));
+    $old = app(AuditRecorder::class)->recordPlatformEvent(AuditAction::PlanCreated, null);
+    travelBack();
+
+    adminDashboard()
+        ->assertSee(['Scheduled jobs', 'Prune the audit logs'])
+        ->call('confirmRunJob', ScheduledJob::PruneAuditEvents->value)
+        ->assertSee('Run "Prune the audit logs" now?')
+        ->call('runJob')
+        ->assertSet('running_job', null)
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === 'Prune the audit logs ran. Soft-deleted 1 audit event(s); deleted 0 for good.');
+
+    expect(PlatformAuditEvent::onlyTrashed()->pluck('id')->all())->toBe([$old->id]);
+});
+
+test('a command that is not a scheduled job cannot be run from the dashboard', function () {
+    adminDashboard()->call('confirmRunJob', 'about')->assertNotFound();
+
+    adminDashboard()->set('running_job', 'about')->call('runJob')->assertNotFound();
+});
+
+test('only a super admin may run the scheduled jobs', function () {
+    expect(User::factory()->superAdmin()->create()->can('runScheduledJobs', Tenant::class))->toBeTrue()
+        ->and(User::factory()->role(Role::Admin)->for(Tenant::factory())->create()->can('runScheduledJobs', Tenant::class))->toBeFalse();
+});
+
+test('every command the scheduler runs has a button on the dashboard', function () {
+    // Running any command boots the console kernel, which loads routes/console.php.
+    Artisan::call('schedule:list');
+
+    $scheduled = collect(app(Schedule::class)->events())
+        ->map(fn (ScheduledEvent $event): string => Str::afterLast((string) $event->command, ' '))
+        ->sort()->values()->all();
+
+    expect($scheduled)->toBe(collect(ScheduledJob::cases())->map(fn (ScheduledJob $job): string => $job->value)->sort()->values()->all());
 });
 
 test('the dashboard component refuses non-super-admins without the admin middleware', function () {
