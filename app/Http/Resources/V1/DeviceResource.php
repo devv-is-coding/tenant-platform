@@ -4,7 +4,6 @@ namespace App\Http\Resources\V1;
 
 use App\Models\PersonalAccessToken;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * One device the customer is signed in on: an app token, named by the device
@@ -12,7 +11,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *
  * @mixin PersonalAccessToken
  */
-class DeviceResource extends JsonResource
+class DeviceResource extends ApiResource
 {
     /**
      * Transform the resource into an array.

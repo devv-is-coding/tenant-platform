@@ -3,6 +3,7 @@
 namespace App\Services\Chat;
 
 use App\Enums\ItemStatus;
+use App\Http\Resources\V1\MoneyResource;
 use App\Models\Item;
 use App\Models\Settings;
 use App\Models\Tenant;
@@ -26,7 +27,7 @@ class AssistantContext
     private const SHORT_DESCRIPTION_LENGTH = 280;
 
     /**
-     * @return array{instructions: string, agency: array{name: string, contacts: array{email: string|null, phone: string|null}}, booking_rules: array{deposit_percentage: int, hold_minutes: int, needs_agency_approval: bool, cancellation_window: null}, listings: list<array{name: string, type: string, description: string|null, from_price: array{amount_minor: int, currency: string, formatted: string}|null}>}
+     * @return array{instructions: string, agency: array{name: string, contacts: array{email: string|null, phone: string|null}}, booking_rules: array{deposit_percentage: int, hold_minutes: int, needs_agency_approval: bool, cancellation_window: null}, listings: list<array{name: string, type: string, description: string|null, from_price: MoneyResource|null}>}
      */
     public function for(Tenant $tenant): array
     {
@@ -56,7 +57,7 @@ class AssistantContext
     /**
      * Published, active listings, each with the price of its cheapest active option.
      *
-     * @return list<array{name: string, type: string, description: string|null, from_price: array{amount_minor: int, currency: string, formatted: string}|null}>
+     * @return list<array{name: string, type: string, description: string|null, from_price: MoneyResource|null}>
      */
     private function listings(string $currency): array
     {
@@ -74,22 +75,10 @@ class AssistantContext
                     'name' => $item->name,
                     'type' => strtolower($item->item_type->name),
                     'description' => $description === '' ? null : Str::limit($description, self::SHORT_DESCRIPTION_LENGTH),
-                    'from_price' => is_numeric($lowest) ? $this->money(Money::ofMinor((int) $lowest, $currency)) : null,
+                    'from_price' => is_numeric($lowest) ? MoneyResource::make(Money::ofMinor((int) $lowest, $currency)) : null,
                 ];
             })
             ->all());
-    }
-
-    /**
-     * @return array{amount_minor: int, currency: string, formatted: string}
-     */
-    private function money(Money $money): array
-    {
-        return [
-            'amount_minor' => $money->minor,
-            'currency' => $money->currency,
-            'formatted' => $money->format(),
-        ];
     }
 
     private function instructions(string $agencyName): string
