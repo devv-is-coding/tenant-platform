@@ -216,8 +216,10 @@ each time the app opens: a plan can change at any time.
 
 While an agency is paused, suspended or closed, its app can read but not change anything. Every
 `POST`, `PUT`, `PATCH` and `DELETE` answers `403 agency_read_only`, with a message that names the
-status. This includes signing up, signing in and signing out, so show the message and keep the
-customer on the screen they are on. `GET app-config` says so in advance (`data.agency.read_only`
+status: show it and keep the customer on the screen they are on. Signing in and out still work
+(`auth/login`, `auth/firebase`, `auth/google`, `auth/logout`, `auth/logout-all`), so a customer can
+read their bookings. Signing up does not, and nor does a first Firebase or Google sign-in that would
+make a new account (`403 agency_read_only`). `GET app-config` says so in advance (`data.agency.read_only`
 and `data.agency.notice`), so the app can show the notice as it opens.
 
 ## 5. Endpoints

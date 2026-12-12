@@ -2,6 +2,7 @@
 
 use App\Enums\AuditAction;
 use App\Enums\Role;
+use App\Enums\TenantStatus;
 use App\Events\CustomerRegistered;
 use App\Models\AuditEvent;
 use App\Models\PersonalAccessToken;
@@ -311,4 +312,25 @@ test('every sign-in endpoint is throttled by address', function () {
 
     postToAuth($agency, 'login', ['email' => 'nobody@example.com', 'password' => 'wrong-password'])
         ->assertTooManyRequests()->assertJsonPath('error.code', 'too_many_requests');
+});
+
+test('a suspended agency\'s customers still sign in and out, but nobody signs up', function () {
+    $firebase = fakeFirebase();
+    $agency = tenantOnDomain(TenantStatus::Suspended);
+    customerOf($agency, 'maria@example.com');
+
+    $token = postToAuth($agency, 'login', ['email' => 'maria@example.com', 'password' => 'password'])
+        ->assertOk()
+        ->json('data.token');
+    app('auth')->forgetGuards();
+    postJson("http://{$agency->id}.localhost/api/v1/auth/logout", [], ['Authorization' => "Bearer {$token}"])->assertNoContent();
+
+    postToAuth($agency, 'register', ['first_name' => 'Juan', 'last_name' => 'Cruz', 'email' => 'juan@example.com', 'password' => 'a-long-password'])
+        ->assertForbidden()
+        ->assertJsonPath('error.code', 'agency_read_only');
+    postToAuth($agency, 'google', ['id_token' => $firebase->googleIdToken('juan@gmail.com', displayName: 'Juan Cruz')])
+        ->assertForbidden()
+        ->assertJsonPath('error.code', 'agency_read_only');
+
+    expect(User::query()->where('tenant_id', $agency->id)->count())->toBe(1);
 });
