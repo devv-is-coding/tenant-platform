@@ -42,6 +42,17 @@ class FulfilmentService
     public function __construct(private QrTokenSigner $signer) {}
 
     /**
+     * Determine if the guest can check in on the booking now: it is approved,
+     * and neither completed nor a no-show. The app shows the booking's code
+     * only then.
+     */
+    public function canCheckIn(Booking $booking): bool
+    {
+        return $booking->approval_status === BookingApprovalStatus::Approved
+            && in_array($booking->fulfilment_status, [FulfilmentStatus::NotStarted, FulfilmentStatus::CheckedIn], true);
+    }
+
+    /**
      * Check the guest in from the booking code staff scanned (the hotel
      * direction). The code works once: scanned again, it is refused.
      *

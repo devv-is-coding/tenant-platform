@@ -23,7 +23,7 @@ class DeviceController extends Controller
 {
     public function index(ListRequest $request): AnonymousResourceCollection
     {
-        return DeviceResource::collection($this->customer($request)->tokens()->latest('last_used_at')->latest('id')->paginate($request->perPage()));
+        return DeviceResource::collection($this->customer($request)->tokens()->where('abilities', 'not like', '%"transfer:%')->latest('last_used_at')->latest('id')->paginate($request->perPage()));
     }
 
     public function logoutOthers(Request $request, SignOutEverywhereAction $signOut, AuditRecorder $auditRecorder): JsonResponse

@@ -42,4 +42,14 @@ class CustomerTransferPolicy extends AgencyPolicy
         return $this->isDeciderOfCurrentAgency($user)
             && $transfer->from_tenant_id === tenant('id');
     }
+
+    /**
+     * Determine whether the user can see and withdraw a request: the customer
+     * who asked, from the app of the agency they asked to move to (CU-3).
+     */
+    public function view(User $user, CustomerTransfer $transfer): bool
+    {
+        return $transfer->user_id === $user->id
+            && $transfer->to_tenant_id === tenant('id');
+    }
 }

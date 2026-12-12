@@ -6,10 +6,18 @@ use App\Enums\PlanFeature;
 use App\Http\Controllers\Api\V1\AppConfigController;
 use App\Http\Controllers\Api\V1\AssistantContextController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BookingController;
 use App\Http\Controllers\Api\V1\ChatRequestController;
 use App\Http\Controllers\Api\V1\CheckInController;
 use App\Http\Controllers\Api\V1\DeviceController;
+use App\Http\Controllers\Api\V1\ListingController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\PaymentController;
+use App\Http\Controllers\Api\V1\RefundController;
+use App\Http\Controllers\Api\V1\ReviewController;
+use App\Http\Controllers\Api\V1\TransferRequestController;
+use App\Http\Controllers\Api\V1\WishlistController;
 use App\Http\Middleware\EnsureTenantHasFeature;
 use Illuminate\Support\Facades\Route;
 
@@ -36,9 +44,28 @@ Route::middleware('throttle:api-auth')->prefix('auth')->name('auth.')->controlle
     Route::post('forgot-password', 'forgotPassword')->name('forgot-password');
 });
 
+// Another agency's customer asking to move here (CU-3): proven by their
+// credentials, then followed with the token that answer carries. Never
+// plan-gated, so a customer can always leave or arrive.
+Route::post('auth/transfer-requests', [TransferRequestController::class, 'store'])
+    ->middleware('throttle:api-auth')
+    ->name('auth.transfer-requests.store');
+
+Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('auth/transfer-requests')->name('auth.transfer-requests.')->controller(TransferRequestController::class)->group(function () {
+    Route::get('{transfer}', 'show')->whereNumber('transfer')->name('show');
+    Route::delete('{transfer}', 'destroy')->whereNumber('transfer')->name('destroy');
+});
+
 // What the app reads as it opens: anyone, and never plan-gated, since it is
 // how the app learns what the agency's plan includes.
 Route::get('app-config', AppConfigController::class)->middleware('throttle:api')->name('app-config');
+
+// The agency's catalog: guests may browse (CU-4).
+Route::middleware(['throttle:api', EnsureTenantHasFeature::using(PlanFeature::Catalog)])->prefix('listings')->name('listings.')->controller(ListingController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('{slug}', 'show')->name('show');
+    Route::get('{slug}/availability', 'availability')->middleware(EnsureTenantHasFeature::using(PlanFeature::Inventory))->name('availability');
+});
 
 // What the app's assistant answers from: anyone using the app, signed in or not.
 Route::get('assistant/context', AssistantContextController::class)
@@ -67,8 +94,56 @@ Route::middleware(['auth:sanctum', 'customer', 'throttle:api'])->group(function 
         Route::post('{chat}/close', 'close')->name('close');
     });
 
+    // A customer's bookings (CU-5). Booking needs the plan; seeing and
+    // cancelling one's own bookings never does.
+    Route::prefix('bookings')->name('bookings.')->controller(BookingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware(EnsureTenantHasFeature::using(PlanFeature::Bookings))->name('store');
+        Route::get('{reference}', 'show')->name('show');
+        Route::post('{reference}/cancel', 'cancel')->name('cancel');
+    });
+
+    // Paying for a booking (CU-6). The payments made are always readable;
+    // the card page needs the plan's Stripe payments.
+    Route::prefix('bookings/{reference}')->name('bookings.')->controller(PaymentController::class)->group(function () {
+        Route::get('payments', 'index')->name('payments.index');
+        Route::post('payment-link', 'link')->middleware(EnsureTenantHasFeature::using(PlanFeature::StripePayments))->name('payment-link');
+    });
+
+    // Asking for money back (CU-7). The agency decides, and how to pay it.
+    Route::post('bookings/{reference}/refunds', [RefundController::class, 'store'])
+        ->middleware(EnsureTenantHasFeature::using(PlanFeature::Bookings))
+        ->name('bookings.refunds.store');
+
+    // Reviewing one's booking (CU-8), and the wishlist. Writing a review or
+    // saving a listing needs the plan's reviews; reading and emptying the
+    // wishlist never does.
+    Route::post('bookings/{reference}/review', [ReviewController::class, 'store'])
+        ->middleware(EnsureTenantHasFeature::using(PlanFeature::Reviews))
+        ->name('bookings.review.store');
+
+    Route::prefix('wishlist')->name('wishlist.')->controller(WishlistController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware(EnsureTenantHasFeature::using(PlanFeature::Reviews))->name('store');
+        Route::delete('{slug}', 'destroy')->name('destroy');
+    });
+
+    // The customer's notification feed (CU-9).
+    Route::prefix('notifications')->name('notifications.')->controller(NotificationController::class)
+        ->middleware(EnsureTenantHasFeature::using(PlanFeature::Notifications))
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('read-all', 'readAll')->name('read-all');
+            Route::post('{notification}/read', 'read')->whereNumber('notification')->name('read');
+        });
+
     // Checking in at a tour stop with the code scanned from the guide's device.
     Route::post('check-ins', [CheckInController::class, 'store'])
         ->middleware(EnsureTenantHasFeature::using(PlanFeature::QrCheckIn))
         ->name('check-ins.store');
+
+    // The booking's own code, for staff to scan at the hotel (CU-10).
+    Route::get('bookings/{reference}/qr', [CheckInController::class, 'bookingQr'])
+        ->middleware(EnsureTenantHasFeature::using(PlanFeature::QrCheckIn))
+        ->name('bookings.qr');
 });
