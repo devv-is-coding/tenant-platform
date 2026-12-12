@@ -200,8 +200,8 @@ new #[Title('App branding')] class extends Component {
 
                 <div class="overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700">
                     <div
-                        class="flex items-center gap-3 bg-zinc-800 p-4 text-white"
-                        @if ($this->saved->brand_primary_color) style="background-color: {{ $this->saved->brand_primary_color }}" @endif
+                        class="flex items-center gap-3 p-4 text-white"
+                        style="background-color: {{ $this->saved->brand_primary_color ?? \App\Models\Settings::DEFAULT_PRIMARY_COLOR }}"
                     >
                         @if ($this->saved->logo_path)
                             <img src="{{ $this->saved->logoUrl() }}" alt="{{ __('Logo') }}" class="size-10 rounded-md bg-white object-contain" />
@@ -217,8 +217,8 @@ new #[Title('App branding')] class extends Component {
                     <div class="flex flex-col gap-3 p-4">
                         <flux:text size="sm">{{ __('Buttons and highlights use the accent colour.') }}</flux:text>
                         <span
-                            class="inline-flex w-fit rounded-md bg-zinc-500 px-3 py-1.5 text-sm font-medium text-white"
-                            @if ($this->saved->brand_accent_color) style="background-color: {{ $this->saved->brand_accent_color }}" @endif
+                            class="inline-flex w-fit rounded-md px-3 py-1.5 text-sm font-medium text-white"
+                            style="background-color: {{ $this->saved->brand_accent_color ?? \App\Models\Settings::DEFAULT_ACCENT_COLOR }}"
                         >{{ __('Book now') }}</span>
                     </div>
                 </div>
