@@ -1,7 +1,7 @@
 # Customer API reference
 
-This is the API that an agency's own Flutter app talks to: signing customers up and in, their
-account, their devices, chatting with the agency, and checking in at a tour stop. Each later
+This is the API that an agency's own Flutter app talks to: how the app looks for the agency,
+signing customers up and in, their account, their devices, chatting with the agency, and checking in at a tour stop. Each later
 customer item (catalog, bookings, payments, refunds, reviews, notifications) adds its endpoints
 here when it is built.
 
@@ -205,21 +205,64 @@ What an agency's app may do depends on the agency's plan. An endpoint outside it
 { "error": { "code": "feature_not_in_plan", "message": "The agency's plan does not include Chat.", "feature": "chat" } }
 ```
 
-The endpoints below show the feature they need. Hide the screen when the plan lacks it. The
-app-config endpoint (coming with CU-2) will list the agency's features in advance.
+The endpoints below show the feature they need. `GET app-config` lists the features the plan
+includes (`data.features`), so the app can hide a screen before the customer opens it. Read it
+each time the app opens: a plan can change at any time.
 
 ### Read-only agencies
 
 While an agency is paused, suspended or closed, its app can read but not change anything. Every
 `POST`, `PUT`, `PATCH` and `DELETE` answers `403 agency_read_only`, with a message that names the
 status. This includes signing up, signing in and signing out, so show the message and keep the
-customer on the screen they are on.
+customer on the screen they are on. `GET app-config` says so in advance (`data.agency.read_only`
+and `data.agency.notice`), so the app can show the notice as it opens.
 
 ## 5. Endpoints
 
 Paths are relative to `/api/v1/`. *token* means the endpoint needs `Authorization: Bearer`.
 Every *token* endpoint also refuses a token whose user is not a customer of this agency
 (`403 not_a_customer`), or whose account is turned off (`403 account_inactive`).
+
+### The app's setup
+
+#### `GET app-config`
+
+No token needed, and never refused by the plan. Call it each time the app opens, before anything
+else: it says how to look, whom to contact, and what the agency's plan includes.
+
+```json
+{
+  "data": {
+    "agency": { "name": "Dumaguete Branch", "status": "active", "read_only": false, "notice": null },
+    "branding": {
+      "display_name": "Dumaguete Tours",
+      "logo_url": "https://dumaguete.example/tenancy/assets/branding/3fJ8kQ.png",
+      "primary_color": "#0E7490",
+      "accent_color": "#F59E0B"
+    },
+    "contacts": { "email": "hello@example.com", "phone": "+63 35 123 4567" },
+    "currency": "PHP",
+    "features": ["catalog", "inventory", "bookings", "branded_app", "notifications", "team", "audit_log", "qr_check_in"]
+  }
+}
+```
+
+- **`agency.name`** is the agency's registered name. Show `branding.display_name` in the app.
+- **`agency.status`** is one of `active`, `pending`, `paused`, `suspended`, `closed`. When
+  `read_only` is `true`, nothing can be changed (section 4, *Read-only agencies*). Show `notice`
+  and keep the app browsable. An agency still being set up has no app-config yet: every call
+  answers `503 unavailable` until it is ready.
+- **`branding`** is always complete, so the app never needs its own fallbacks:
+  - a field the agency left empty is the platform's default (maroon `#5B1626`, navy `#1D2B4F`,
+    the agency's name);
+  - when the plan lacks the branded app (`branded_app` is not in `features`), the whole block is
+    the platform's;
+  - `logo_url` is `null` when there is no logo to show. Use the app's built-in icon.
+  - colours are `#RRGGBB`, upper case.
+- **`contacts`** are the agency's support email and phone, each `null` when not set. They are not
+  branding, so they are given whatever the plan.
+- **`features`** are the plan's features, in a fixed order. Hide every screen whose feature is
+  missing. An agency with no plan has none (`[]`).
 
 ### Sign up and sign in
 

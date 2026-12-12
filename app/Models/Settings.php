@@ -56,6 +56,18 @@ class Settings extends Model
     use SoftDeletes;
 
     /**
+     * The app's primary colour when the agency has not chosen one, or its
+     * plan lacks the branded app: the platform's passport maroon (DESIGN.md).
+     */
+    public const DEFAULT_PRIMARY_COLOR = '#5B1626';
+
+    /**
+     * The app's accent colour by default: the platform's ink navy, its
+     * primary action colour (DESIGN.md).
+     */
+    public const DEFAULT_ACCENT_COLOR = '#1D2B4F';
+
+    /**
      * Get the current agency's settings row.
      */
     public static function current(): self

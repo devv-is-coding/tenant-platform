@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\PlanFeature;
+use App\Http\Controllers\Api\V1\AppConfigController;
 use App\Http\Controllers\Api\V1\AssistantContextController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ChatRequestController;
@@ -34,6 +35,10 @@ Route::middleware('throttle:api-auth')->prefix('auth')->name('auth.')->controlle
     Route::post('google', 'google')->name('google');
     Route::post('forgot-password', 'forgotPassword')->name('forgot-password');
 });
+
+// What the app reads as it opens: anyone, and never plan-gated, since it is
+// how the app learns what the agency's plan includes.
+Route::get('app-config', AppConfigController::class)->middleware('throttle:api')->name('app-config');
 
 // What the app's assistant answers from: anyone using the app, signed in or not.
 Route::get('assistant/context', AssistantContextController::class)
