@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Actions\Auth\SignOutEverywhereAction;
 use App\Enums\AuditAction;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\ListRequest;
 use App\Http\Resources\V1\DeviceResource;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
@@ -20,9 +21,9 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
  */
 class DeviceController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(ListRequest $request): AnonymousResourceCollection
     {
-        return DeviceResource::collection($this->customer($request)->tokens()->latest('last_used_at')->latest('id')->get());
+        return DeviceResource::collection($this->customer($request)->tokens()->latest('last_used_at')->latest('id')->paginate($request->perPage()));
     }
 
     public function logoutOthers(Request $request, SignOutEverywhereAction $signOut, AuditRecorder $auditRecorder): JsonResponse

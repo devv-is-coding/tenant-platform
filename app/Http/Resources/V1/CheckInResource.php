@@ -4,7 +4,6 @@ namespace App\Http\Resources\V1;
 
 use App\Models\CheckIn;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * A check-in at a tour stop, as the app shows it: where, on which booking,
@@ -12,7 +11,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *
  * @mixin CheckIn
  */
-class CheckInResource extends JsonResource
+class CheckInResource extends ApiResource
 {
     /**
      * Transform the resource into an array.

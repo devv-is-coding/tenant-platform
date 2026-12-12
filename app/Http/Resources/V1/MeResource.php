@@ -4,14 +4,13 @@ namespace App\Http\Resources\V1;
 
 use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * The signed-in customer's own account, as the agency's app shows it.
  *
  * @mixin User
  */
-class MeResource extends JsonResource
+class MeResource extends ApiResource
 {
     /**
      * Transform the resource into an array.

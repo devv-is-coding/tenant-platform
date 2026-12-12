@@ -4,7 +4,6 @@ namespace App\Http\Resources\V1;
 
 use App\Models\ChatRequest;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * A customer's chat with the agency, as the app shows it. The messages are
@@ -13,7 +12,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *
  * @mixin ChatRequest
  */
-class ChatRequestResource extends JsonResource
+class ChatRequestResource extends ApiResource
 {
     /**
      * Transform the resource into an array.
