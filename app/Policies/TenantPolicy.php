@@ -36,6 +36,15 @@ class TenantPolicy
     }
 
     /**
+     * Determine whether the user can run the platform's scheduled jobs by
+     * hand, which act on every agency at once.
+     */
+    public function runScheduledJobs(User $user): bool
+    {
+        return $user->isSuperAdmin();
+    }
+
+    /**
      * Determine whether the user can activate, suspend or reactivate an agency.
      */
     public function changeStatus(User $user, Tenant $tenant): bool
