@@ -6,6 +6,7 @@ use App\Actions\Notifications\SendPlatformNoticeAction;
 use App\Enums\AuditAction;
 use App\Enums\PlatformNoticeType;
 use App\Enums\RestoreRequestStatus;
+use App\Enums\Role;
 use App\Models\Domain;
 use App\Models\PlatformAuditEvent;
 use App\Models\RestoreRequest;
@@ -164,12 +165,21 @@ class RestoreRecordAction
     }
 
     /**
+     * Bring the user back. A revoked agency admin was turned off as well as
+     * deleted (RevokeAgencyAdminAction), and restoring one means wanting them
+     * back, so their account is turned on again too (SA-12, decided
+     * 2026-12-12). Other users keep the access they had.
+     *
      * @return array<string, list<int>>
      */
     private function restoreUser(User $user): array
     {
         $this->ensureTrashed($user);
         $user->restore();
+
+        if ($user->role === Role::Admin && ! $user->is_active) {
+            $user->forceFill(['is_active' => true])->save();
+        }
 
         return [];
     }

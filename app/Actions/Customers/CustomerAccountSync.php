@@ -8,6 +8,7 @@ use App\Events\CustomerRegistered;
 use App\Exceptions\ApiException;
 use App\Exceptions\FirebaseEmailInUseException;
 use App\Exceptions\FirebaseUnavailableException;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Firebase\FirebaseAccounts;
 use App\Services\Firebase\FirebaseIdentity;
@@ -362,11 +363,19 @@ class CustomerAccountSync
 
     /**
      * Create the customer for a Firebase user this agency has not seen.
+     * Refused while the agency is read-only: signing in stays open then, but
+     * this is a sign-up.
      *
      * @throws ApiException
      */
     private function createFrom(FirebaseIdentity $identity, string $password): User
     {
+        $agency = tenant();
+
+        if ($agency instanceof Tenant && $agency->status->isReadOnly()) {
+            throw new ApiException(403, 'agency_read_only', $agency->status->readOnlyNotice());
+        }
+
         if ($identity->email === null) {
             throw new ApiException(422, 'email_required', __('The account needs an email address.'));
         }
