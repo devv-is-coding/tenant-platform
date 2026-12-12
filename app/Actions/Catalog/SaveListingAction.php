@@ -84,7 +84,7 @@ class SaveListingAction
             $locked = Item::query()->whereKey($item->id)->lockForUpdate()->firstOrFail();
 
             if (! $locked->item_status->isEditable()) {
-                throw ValidationException::withMessages(['listing' => __('Only a draft or a rejected listing can be changed. This one is :status.', ['status' => mb_strtolower($locked->item_status->label())])]);
+                throw ValidationException::withMessages(['listing' => __('Only a draft or a listing sent back to its writer can be changed. This one is :status.', ['status' => mb_strtolower($locked->item_status->label())])]);
             }
 
             $locked->forceFill([

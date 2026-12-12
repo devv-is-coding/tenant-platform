@@ -150,6 +150,20 @@ class ListingApprovalAction
     }
 
     /**
+     * Approve a waiting listing and put it on sale in one decision (UX-8),
+     * for a manager who would otherwise approve and then publish it. Both
+     * steps are recorded, and neither stands unless both do.
+     *
+     * @throws ValidationException for a listing not waiting for a decision, or a tour already departed
+     */
+    public function approveAndPublish(User $actor, Item $item): Item
+    {
+        Gate::forUser($actor)->authorize('publish', $item);
+
+        return DB::transaction(fn (): Item => $this->publish($actor, $this->approve($actor, $item)));
+    }
+
+    /**
      * Send a waiting or approved listing back to its writer with a reason,
      * editable again.
      *
@@ -166,7 +180,7 @@ class ListingApprovalAction
         ])->validate();
 
         return DB::transaction(function () use ($actor, $item, $validated): Item {
-            $locked = $this->lockFor($item, ItemStatus::Rejected, [ItemStatus::Pending, ItemStatus::Approved], __('rejected'));
+            $locked = $this->lockFor($item, ItemStatus::Rejected, [ItemStatus::Pending, ItemStatus::Approved], __('sent back'));
             $before = $locked->item_status;
 
             $locked->forceFill([

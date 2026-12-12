@@ -67,6 +67,22 @@ test('a listing goes from draft to pending, approved and published, each step au
         ->and($item->fresh()?->published_at)->not->toBeNull();
 });
 
+test('a manager can approve a waiting listing and put it on sale in one decision, both steps audited', function () {
+    $tenant = catalogAgency();
+    $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
+    $item = Item::factory()->pending()->readyToSend()->create();
+
+    app(ListingApprovalAction::class)->approveAndPublish($manager, $item);
+
+    expect(listingTrail($item))->toBe([
+        'status' => ItemStatus::Published,
+        'trail' => [
+            ['item.approved', ItemStatus::Pending->value, ItemStatus::Approved->value],
+            ['item.published', ItemStatus::Approved->value, ItemStatus::Published->value],
+        ],
+    ])->and($item->fresh()?->only(['approved_by']))->toBe(['approved_by' => $manager->id]);
+});
+
 test('a rejected listing carries the reason and can be sent again', function () {
     $tenant = catalogAgency();
     $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
@@ -115,7 +131,8 @@ test('a step the listing\'s status does not allow is refused, and nothing change
     'publishing a listing still waiting' => [fn () => Item::factory()->pending()->create(['name' => 'Bohol Day Tour']), 'publish', 'Bohol Day Tour is pending approval, so it cannot be published.'],
     'approving a draft' => [fn () => Item::factory()->create(['name' => 'Bohol Day Tour']), 'approve', 'Bohol Day Tour is draft, so it cannot be approved.'],
     'approving a published listing' => [fn () => Item::factory()->published()->create(['name' => 'Bohol Day Tour']), 'approve', 'Bohol Day Tour is published, so it cannot be approved.'],
-    'rejecting a draft' => [fn () => Item::factory()->create(['name' => 'Bohol Day Tour']), 'reject', 'Bohol Day Tour is draft, so it cannot be rejected.'],
+    'approving and publishing an approved listing' => [fn () => Item::factory()->approved()->create(['name' => 'Bohol Day Tour']), 'approveAndPublish', 'Bohol Day Tour is approved, so it cannot be approved.'],
+    'rejecting a draft' => [fn () => Item::factory()->create(['name' => 'Bohol Day Tour']), 'reject', 'Bohol Day Tour is draft, so it cannot be sent back.'],
     'sending a published listing again' => [fn () => Item::factory()->published()->create(['name' => 'Bohol Day Tour']), 'submit', 'Bohol Day Tour is published, so it cannot be sent for approval.'],
     'taking an approved listing off sale' => [fn () => Item::factory()->approved()->create(['name' => 'Bohol Day Tour']), 'unpublish', 'Bohol Day Tour is approved, so it cannot be taken off sale.'],
 ]);
@@ -164,6 +181,7 @@ test('a tour that has already left is not sent, approved or put on sale, and say
 })->with([
     'sending it' => [fn () => Item::factory()->readyToSend()->create(['name' => 'Bohol Day Tour']), 'submit', 'Finish the listing before sending it: departs today or later.'],
     'approving it' => [fn () => Item::factory()->pending()->readyToSend()->create(['name' => 'Bohol Day Tour']), 'approve', 'Bohol Day Tour departed on Jan 9, 2027. Send it back so its writer can change the dates.'],
+    'approving and publishing it' => [fn () => Item::factory()->pending()->readyToSend()->create(['name' => 'Bohol Day Tour']), 'approveAndPublish', 'Bohol Day Tour departed on Jan 9, 2027. Send it back so its writer can change the dates.'],
     'publishing it' => [fn () => Item::factory()->approved()->readyToSend()->create(['name' => 'Bohol Day Tour']), 'publish', 'Bohol Day Tour departed on Jan 9, 2027. Send it back so its writer can change the dates.'],
 ]);
 
@@ -216,6 +234,7 @@ test('staff cannot approve a listing, their own included', function () {
     $workflow->submit($staff, $item);
 
     expect(fn () => $workflow->approve($staff, $item))->toThrow(AuthorizationException::class);
+    expect(fn () => $workflow->approveAndPublish($staff, $item))->toThrow(AuthorizationException::class);
 
     expect($item->fresh()?->item_status)->toBe(ItemStatus::Pending);
 });

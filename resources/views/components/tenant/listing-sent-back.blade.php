@@ -7,8 +7,10 @@
 
         <x-tenant.listing-sent-back :listing="$this->listing" :rejected-by="$this->rejectedBy" />
 
-    It is red like the Rejected badge (UX-7), one colour for one status; red
-    700 on red 50 keeps the heading and reason above AA in the light theme.
+    It is red like the Sent back badge (UX-7), one colour for one status; red
+    700 on red 50 keeps the heading above AA in the light theme. Only the
+    heading and icon are red: the reason is the manager's own words in
+    neutral ink (UX-8), so a long one reads as instructions, not a wall of alarm.
     The manager is unnamed when their account is gone, and the date is left
     out when it was not recorded.
 --}}
@@ -20,5 +22,5 @@
 @endphp
 
 <flux:callout variant="danger" icon="arrow-uturn-left" :heading="$heading" {{ $attributes }}>
-    <flux:callout.text>{{ $listing->rejection_reason }}</flux:callout.text>
+    <flux:callout.text class="text-zinc-700! dark:text-zinc-200!">{{ $listing->rejection_reason }}</flux:callout.text>
 </flux:callout>
