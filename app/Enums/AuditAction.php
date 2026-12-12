@@ -153,10 +153,16 @@ enum AuditAction: string
      * Derived from the value rather than matched case by case, because the list
      * is open-ended by design - a `match` over every case would have to be
      * edited every time an action is added, which is the cost this enum exists
-     * to avoid.
+     * to avoid. The one exception: a listing sent back keeps its stored value
+     * `item.rejected`, but reads as the pages name it (UX-8: one name for
+     * sending back).
      */
     public function label(): string
     {
+        if ($this === self::ItemRejected) {
+            return __('Item Sent Back');
+        }
+
         return __(Str::headline(Str::replace('.', ' ', $this->value)));
     }
 

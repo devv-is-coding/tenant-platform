@@ -208,7 +208,7 @@ class WriteNotifications
         }
 
         $this->notify([$item->created_by], NotificationType::Approval, $item->item_status === ItemStatus::Rejected
-            ? $this->withReason(__(':item was rejected.', ['item' => $item->name]), $item->rejection_reason)
+            ? $this->withReason(__(':item was sent back to you.', ['item' => $item->name]), $item->rejection_reason)
             : __(':item was approved.', ['item' => $item->name]), $item);
     }
 

@@ -181,7 +181,7 @@ test('the events the later workflows will dispatch each write their notification
         $item = Item::factory()->create(['name' => 'Japan Discovery', 'item_status' => ItemStatus::Rejected, 'rejection_reason' => 'Add the departure dates.', 'created_by' => $staff->id]);
 
         return [new ListingDecided($item), $staff->id, $item->id];
-    }, NotificationType::Approval, 'Japan Discovery was rejected. Reason: Add the departure dates.', 'item'],
+    }, NotificationType::Approval, 'Japan Discovery was sent back to you. Reason: Add the departure dates.', 'item'],
     'customer registered (customer API)' => [function (): array {
         $customer = User::factory()->role(Role::Customer)->create(['tenant_id' => tenant()?->getTenantKey(), 'first_name' => 'Beatriz']);
 

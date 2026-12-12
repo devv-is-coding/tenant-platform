@@ -30,7 +30,7 @@ enum ItemStatus: int
             self::Draft => __('Draft'),
             self::Pending => __('Pending approval'),
             self::Approved => __('Approved'),
-            self::Rejected => __('Rejected'),
+            self::Rejected => __('Sent back'),
             self::Published => __('Published'),
         };
     }

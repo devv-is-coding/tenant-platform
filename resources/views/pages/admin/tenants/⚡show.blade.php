@@ -1086,74 +1086,77 @@ new class extends Component {
                 </flux:table.rows>
             </flux:table>
 
-            <flux:modal name="assign-admin" class="md:w-[32rem]">
-                <form wire:submit="assignAdmin" class="space-y-6">
-                    <div>
-                        <flux:heading size="lg">{{ __('Assign an admin to :name', ['name' => $tenant->name ?? $tenant->id]) }}</flux:heading>
-                        <flux:text class="mt-2">{{ __('Admins govern the agency: its settings, its people and its approvals.') }}</flux:text>
-                    </div>
-
-                    <flux:radio.group wire:model.live="assign_mode" :label="__('Who becomes admin')" variant="segmented">
-                        <flux:radio value="create" :label="__('A new account')" />
-                        <flux:radio value="promote" :label="__('Someone already here')" />
-                    </flux:radio.group>
-
-                    @if ($assign_mode === 'promote')
-                        @if ($this->promotableUsers->isEmpty())
-                            <flux:text>{{ __('The agency has no active managers or staff to promote. Create a new account instead.') }}</flux:text>
-                        @else
-                            <flux:select wire:model="user_id" :label="__('Person')" :placeholder="__('Choose a manager or staff member…')" required>
-                                @foreach ($this->promotableUsers as $promotable)
-                                    <flux:select.option :value="$promotable->id" wire:key="promotable-{{ $promotable->id }}">
-                                        {{ $promotable->full_name }} · {{ $promotable->role->label() }}
-                                    </flux:select.option>
-                                @endforeach
-                            </flux:select>
-                        @endif
-                    @else
-                        <div class="grid gap-4 sm:grid-cols-2">
-                            <flux:input wire:model="first_name" :label="__('First name')" required />
-                            <flux:input wire:model="last_name" :label="__('Last name')" required />
-                        </div>
-
-                        <flux:input wire:model="username" :label="__('Username')" required />
-                        <flux:input wire:model="email" type="email" :label="__('Email')" required />
-                        <flux:input wire:model="password" type="password" :label="__('Password')" viewable required />
-                        <flux:input wire:model="password_confirmation" type="password" :label="__('Confirm password')" viewable required />
-                    @endif
-
-                    <div class="flex justify-end gap-2">
-                        <flux:modal.close>
-                            <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
-                        </flux:modal.close>
-
-                        <flux:button type="submit" variant="primary">{{ __('Assign admin') }}</flux:button>
-                    </div>
-                </form>
-            </flux:modal>
-
-            <flux:modal name="revoke-admin" class="md:w-[28rem]">
-                @if ($this->revoking)
-                    <form wire:submit="revokeAdmin" class="space-y-6">
+            {{-- The modals sit outside the flex flow: as flex items, each closed one would still add a gap. --}}
+            <div class="absolute">
+                <flux:modal name="assign-admin" class="md:w-[32rem]">
+                    <form wire:submit="assignAdmin" class="space-y-6">
                         <div>
-                            <flux:heading size="lg">{{ __('Revoke :name\'s admin access?', ['name' => $this->revoking->full_name]) }}</flux:heading>
-                            <flux:text class="mt-2">{{ __('Their account is deactivated and they can no longer sign in. They stay on record as the person who did everything they did here.') }}</flux:text>
+                            <flux:heading size="lg">{{ __('Assign an admin to :name', ['name' => $tenant->name ?? $tenant->id]) }}</flux:heading>
+                            <flux:text class="mt-2">{{ __('Admins govern the agency: its settings, its people and its approvals.') }}</flux:text>
                         </div>
 
-                        <flux:textarea wire:model="revoke_reason" :label="__('Reason')" rows="3" required />
+                        <flux:radio.group wire:model.live="assign_mode" :label="__('Who becomes admin')" variant="segmented">
+                            <flux:radio value="create" :label="__('A new account')" />
+                            <flux:radio value="promote" :label="__('Someone already here')" />
+                        </flux:radio.group>
 
-                        <flux:error name="admin" />
+                        @if ($assign_mode === 'promote')
+                            @if ($this->promotableUsers->isEmpty())
+                                <flux:text>{{ __('The agency has no active managers or staff to promote. Create a new account instead.') }}</flux:text>
+                            @else
+                                <flux:select wire:model="user_id" :label="__('Person')" :placeholder="__('Choose a manager or staff member…')" required>
+                                    @foreach ($this->promotableUsers as $promotable)
+                                        <flux:select.option :value="$promotable->id" wire:key="promotable-{{ $promotable->id }}">
+                                            {{ $promotable->full_name }} · {{ $promotable->role->label() }}
+                                        </flux:select.option>
+                                    @endforeach
+                                </flux:select>
+                            @endif
+                        @else
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <flux:input wire:model="first_name" :label="__('First name')" required />
+                                <flux:input wire:model="last_name" :label="__('Last name')" required />
+                            </div>
+
+                            <flux:input wire:model="username" :label="__('Username')" required />
+                            <flux:input wire:model="email" type="email" :label="__('Email')" required />
+                            <flux:input wire:model="password" type="password" :label="__('Password')" viewable required />
+                            <flux:input wire:model="password_confirmation" type="password" :label="__('Confirm password')" viewable required />
+                        @endif
 
                         <div class="flex justify-end gap-2">
                             <flux:modal.close>
                                 <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
                             </flux:modal.close>
 
-                            <flux:button type="submit" variant="danger">{{ __('Revoke access') }}</flux:button>
+                            <flux:button type="submit" variant="primary">{{ __('Assign admin') }}</flux:button>
                         </div>
                     </form>
-                @endif
-            </flux:modal>
+                </flux:modal>
+
+                <flux:modal name="revoke-admin" class="md:w-[28rem]">
+                    @if ($this->revoking)
+                        <form wire:submit="revokeAdmin" class="space-y-6">
+                            <div>
+                                <flux:heading size="lg">{{ __('Revoke :name\'s admin access?', ['name' => $this->revoking->full_name]) }}</flux:heading>
+                                <flux:text class="mt-2">{{ __('Their account is deactivated and they can no longer sign in. They stay on record as the person who did everything they did here.') }}</flux:text>
+                            </div>
+
+                            <flux:textarea wire:model="revoke_reason" :label="__('Reason')" rows="3" required />
+
+                            <flux:error name="admin" />
+
+                            <div class="flex justify-end gap-2">
+                                <flux:modal.close>
+                                    <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                                </flux:modal.close>
+
+                                <flux:button type="submit" variant="danger">{{ __('Revoke access') }}</flux:button>
+                            </div>
+                        </form>
+                    @endif
+                </flux:modal>
+            </div>
         </section>
 
         <aside class="flex flex-col gap-4">
@@ -1228,49 +1231,51 @@ new class extends Component {
                 </flux:callout>
             @endif
 
-            <flux:modal name="start-subscription" class="md:w-[28rem]">
-                <form wire:submit="startSubscription" class="space-y-6">
-                    <div>
-                        <flux:heading size="lg">
-                            {{ $this->subscription?->status->isLive() ? __('Change :name\'s plan', ['name' => $tenant->name ?? $tenant->id]) : __('Start a subscription for :name', ['name' => $tenant->name ?? $tenant->id]) }}
-                        </flux:heading>
-                        <flux:text class="mt-2">
-                            @if ($this->subscription?->status->isLive())
-                                {{ __('The new plan starts today. :plan ends today and stays in the history.', ['plan' => $this->subscription->plan_name]) }}
-                            @else
-                                {{ __('The plan starts today. Its name, tier, price and billing interval are recorded as agreed.') }}
-                            @endif
-                        </flux:text>
-                    </div>
+            <div class="absolute">
+                <flux:modal name="start-subscription" class="md:w-[28rem]">
+                    <form wire:submit="startSubscription" class="space-y-6">
+                        <div>
+                            <flux:heading size="lg">
+                                {{ $this->subscription?->status->isLive() ? __('Change :name\'s plan', ['name' => $tenant->name ?? $tenant->id]) : __('Start a subscription for :name', ['name' => $tenant->name ?? $tenant->id]) }}
+                            </flux:heading>
+                            <flux:text class="mt-2">
+                                @if ($this->subscription?->status->isLive())
+                                    {{ __('The new plan starts today. :plan ends today and stays in the history.', ['plan' => $this->subscription->plan_name]) }}
+                                @else
+                                    {{ __('The plan starts today. Its name, tier, price and billing interval are recorded as agreed.') }}
+                                @endif
+                            </flux:text>
+                        </div>
 
-                    @if ($this->plans->isEmpty())
-                        <flux:callout icon="information-circle" :heading="__('The price list is empty')">
-                            <flux:callout.text>
-                                {{ __('Add a plan to the price list before putting an agency on one.') }}
-                                <flux:callout.link :href="route('admin.plans.index')" wire:navigate>{{ __('Open plans') }}</flux:callout.link>
-                            </flux:callout.text>
-                        </flux:callout>
-                    @else
-                        <flux:select wire:model="subscription_plan_id" :label="__('Plan')" :placeholder="__('Choose a plan…')" required>
-                            @foreach ($this->plans as $plan)
-                                <flux:select.option :value="$plan->id" wire:key="plan-{{ $plan->id }}">
-                                    {{ $plan->tier->label() }} · {{ $plan->name }} · {{ Money::ofMinor($plan->amount_minor, $plan->currency)->format() }} · {{ $plan->interval->label() }}
-                                </flux:select.option>
-                            @endforeach
-                        </flux:select>
-                    @endif
+                        @if ($this->plans->isEmpty())
+                            <flux:callout icon="information-circle" :heading="__('The price list is empty')">
+                                <flux:callout.text>
+                                    {{ __('Add a plan to the price list before putting an agency on one.') }}
+                                    <flux:callout.link :href="route('admin.plans.index')" wire:navigate>{{ __('Open plans') }}</flux:callout.link>
+                                </flux:callout.text>
+                            </flux:callout>
+                        @else
+                            <flux:select wire:model="subscription_plan_id" :label="__('Plan')" :placeholder="__('Choose a plan…')" required>
+                                @foreach ($this->plans as $plan)
+                                    <flux:select.option :value="$plan->id" wire:key="plan-{{ $plan->id }}">
+                                        {{ $plan->tier->label() }} · {{ $plan->name }} · {{ Money::ofMinor($plan->amount_minor, $plan->currency)->format() }} · {{ $plan->interval->label() }}
+                                    </flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        @endif
 
-                    <div class="flex justify-end gap-2">
-                        <flux:modal.close>
-                            <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
-                        </flux:modal.close>
+                        <div class="flex justify-end gap-2">
+                            <flux:modal.close>
+                                <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                            </flux:modal.close>
 
-                        <flux:button type="submit" variant="primary" :disabled="$this->plans->isEmpty()">
-                            {{ $this->subscription?->status->isLive() ? __('Change plan') : __('Start subscription') }}
-                        </flux:button>
-                    </div>
-                </form>
-            </flux:modal>
+                            <flux:button type="submit" variant="primary" :disabled="$this->plans->isEmpty()">
+                                {{ $this->subscription?->status->isLive() ? __('Change plan') : __('Start subscription') }}
+                            </flux:button>
+                        </div>
+                    </form>
+                </flux:modal>
+            </div>
         </aside>
 
         @if ($tenant->status === TenantStatus::Closed && ! $tenant->trashed())
@@ -1442,56 +1447,58 @@ new class extends Component {
                 </flux:table.rows>
             </flux:table>
 
-            <flux:modal name="record-payment" class="md:w-[28rem]">
-                @if ($this->payingInvoice)
-                    <form wire:submit="recordPayment" class="space-y-6">
-                        <div>
-                            <flux:heading size="lg">{{ __('Record a payment against :reference', ['reference' => $this->payingInvoice->reference]) }}</flux:heading>
-                            <flux:text class="mt-2">
-                                {{ __(':outstanding of :amount is still owed. Record money already received, such as a bank transfer; card payments are confirmed by the gateway.', [
-                                    'outstanding' => Money::ofMinor($this->payingInvoice->outstandingMinor(), $this->payingInvoice->currency)->format(),
-                                    'amount' => Money::ofMinor($this->payingInvoice->amount_minor, $this->payingInvoice->currency)->format(),
-                                ]) }}
-                            </flux:text>
-                        </div>
+            <div class="absolute">
+                <flux:modal name="record-payment" class="md:w-[28rem]">
+                    @if ($this->payingInvoice)
+                        <form wire:submit="recordPayment" class="space-y-6">
+                            <div>
+                                <flux:heading size="lg">{{ __('Record a payment against :reference', ['reference' => $this->payingInvoice->reference]) }}</flux:heading>
+                                <flux:text class="mt-2">
+                                    {{ __(':outstanding of :amount is still owed. Record money already received, such as a bank transfer; card payments are confirmed by the gateway.', [
+                                        'outstanding' => Money::ofMinor($this->payingInvoice->outstandingMinor(), $this->payingInvoice->currency)->format(),
+                                        'amount' => Money::ofMinor($this->payingInvoice->amount_minor, $this->payingInvoice->currency)->format(),
+                                    ]) }}
+                                </flux:text>
+                            </div>
 
-                        <flux:field>
-                            <flux:label>{{ __('Amount received') }}</flux:label>
+                            <flux:field>
+                                <flux:label>{{ __('Amount received') }}</flux:label>
 
-                            <flux:input.group>
-                                <flux:input.group.prefix>{{ $this->payingInvoice->currency }}</flux:input.group.prefix>
+                                <flux:input.group>
+                                    <flux:input.group.prefix>{{ $this->payingInvoice->currency }}</flux:input.group.prefix>
 
-                                <flux:input wire:model="payment_amount" inputmode="decimal" required />
-                            </flux:input.group>
+                                    <flux:input wire:model="payment_amount" inputmode="decimal" required />
+                                </flux:input.group>
 
-                            <flux:error name="payment_amount" />
-                        </flux:field>
+                                <flux:error name="payment_amount" />
+                            </flux:field>
 
-                        <flux:select wire:model="payment_method" :label="__('Method')">
-                            @foreach (RecordSubscriptionPaymentAction::manualMethods() as $paymentMethod)
-                                <flux:select.option :value="$paymentMethod->value">{{ $paymentMethod->label() }}</flux:select.option>
-                            @endforeach
-                        </flux:select>
+                            <flux:select wire:model="payment_method" :label="__('Method')">
+                                @foreach (RecordSubscriptionPaymentAction::manualMethods() as $paymentMethod)
+                                    <flux:select.option :value="$paymentMethod->value">{{ $paymentMethod->label() }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
 
-                        <flux:input
-                            type="date"
-                            wire:model="payment_paid_at"
-                            :label="__('Paid on')"
-                            :min="$this->payingInvoice->issued_on->toDateString()"
-                            :max="today()->toDateString()"
-                            required
-                        />
+                            <flux:input
+                                type="date"
+                                wire:model="payment_paid_at"
+                                :label="__('Paid on')"
+                                :min="$this->payingInvoice->issued_on->toDateString()"
+                                :max="today()->toDateString()"
+                                required
+                            />
 
-                        <div class="flex justify-end gap-2">
-                            <flux:modal.close>
-                                <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
-                            </flux:modal.close>
+                            <div class="flex justify-end gap-2">
+                                <flux:modal.close>
+                                    <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                                </flux:modal.close>
 
-                            <flux:button type="submit" variant="primary">{{ __('Record payment') }}</flux:button>
-                        </div>
-                    </form>
-                @endif
-            </flux:modal>
+                                <flux:button type="submit" variant="primary">{{ __('Record payment') }}</flux:button>
+                            </div>
+                        </form>
+                    @endif
+                </flux:modal>
+            </div>
         </section>
 
         <section class="flex flex-col gap-4 lg:col-span-3">
@@ -1577,26 +1584,29 @@ new class extends Component {
             </section>
         @endif
 
-        <flux:modal name="restore-record" class="md:w-[28rem]">
-            @if ($this->restoration)
-                <form wire:submit="restoreRecord" class="space-y-6">
-                    <div>
-                        <flux:heading size="lg">{{ __('Restore :name?', ['name' => $this->restoration['name']]) }}</flux:heading>
-                        <flux:text class="mt-2">{{ $this->restoration['cascade'] }}</flux:text>
-                    </div>
+        {{-- As a grid item, the closed modal would start an empty row and add a gap. --}}
+        <div class="absolute">
+            <flux:modal name="restore-record" class="md:w-[28rem]">
+                @if ($this->restoration)
+                    <form wire:submit="restoreRecord" class="space-y-6">
+                        <div>
+                            <flux:heading size="lg">{{ __('Restore :name?', ['name' => $this->restoration['name']]) }}</flux:heading>
+                            <flux:text class="mt-2">{{ $this->restoration['cascade'] }}</flux:text>
+                        </div>
 
-                    <flux:error name="restore" />
+                        <flux:error name="restore" />
 
-                    <div class="flex justify-end gap-2">
-                        <flux:modal.close>
-                            <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
-                        </flux:modal.close>
+                        <div class="flex justify-end gap-2">
+                            <flux:modal.close>
+                                <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                            </flux:modal.close>
 
-                        <flux:button type="submit" variant="primary">{{ __('Restore') }}</flux:button>
-                    </div>
-                </form>
-            @endif
-        </flux:modal>
+                            <flux:button type="submit" variant="primary">{{ __('Restore') }}</flux:button>
+                        </div>
+                    </form>
+                @endif
+            </flux:modal>
+        </div>
 
         <section class="flex flex-col gap-4 lg:col-span-3">
             <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

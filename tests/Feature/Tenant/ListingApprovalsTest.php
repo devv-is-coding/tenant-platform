@@ -76,12 +76,29 @@ test('the manager approves a listing after seeing what it sells, then publishes 
     expect([$approved, $item->fresh()?->item_status])->toBe([ItemStatus::Approved, ItemStatus::Published]);
 });
 
+test('from the approve confirmation the manager can put the listing on sale in the same step', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    tenancy()->initialize($tenant);
+    $item = Item::factory()->pending()->create(['name' => 'Apo Island Snorkel']);
+
+    listingApprovals($tenant, User::factory()->role(Role::Manager)->for($tenant)->create())
+        ->call('confirmApprove', $item->id)
+        ->assertSee('Approve & publish')
+        ->call('approveAndPublish')
+        ->assertHasNoErrors()
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === 'Apo Island Snorkel is approved and on sale.');
+
+    expect($item->fresh()?->item_status)->toBe(ItemStatus::Published);
+});
+
 test('rejecting without a reason says what is missing, and with one sends the listing back', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     tenancy()->initialize($tenant);
     $item = Item::factory()->pending()->create();
 
     $page = listingApprovals($tenant, User::factory()->role(Role::Manager)->for($tenant)->create())
+        ->assertSee('Send back…')
+        ->assertDontSeeText('Reject')
         ->call('confirmReject', $item->id)
         ->call('reject')
         ->assertHasErrors(['rejection_reason' => 'Tell the writer what to change.']);
@@ -99,7 +116,7 @@ test('a listing another manager already decided is refused with its status', fun
     $page = listingApprovals($tenant, User::factory()->role(Role::Manager)->for($tenant)->create())->call('confirmApprove', $item->id);
     $item->update(['item_status' => ItemStatus::Rejected]);
 
-    $page->call('approve')->assertHasErrors(['status' => 'Apo Island Snorkel is rejected, so it cannot be approved.']);
+    $page->call('approve')->assertHasErrors(['status' => 'Apo Island Snorkel is sent back, so it cannot be approved.']);
 });
 
 test('without Catalog in its plan the page says so and offers no decision', function () {

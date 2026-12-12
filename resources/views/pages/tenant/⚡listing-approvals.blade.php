@@ -82,6 +82,21 @@ new #[Title('Listing approvals')] class extends Component {
     }
 
     /**
+     * Approve the listing the confirmation is open for and put it on sale
+     * in the same step (UX-8).
+     */
+    public function approveAndPublish(ListingApprovalAction $workflow): void
+    {
+        $item = Item::query()->findOrFail($this->approving_id);
+        $this->authorize('publish', $item);
+
+        $workflow->approveAndPublish(Auth::user(), $item);
+
+        $this->closeModals('approving_id');
+        Flux::toast(variant: 'success', text: __(':item is approved and on sale.', ['item' => $item->name]));
+    }
+
+    /**
      * Open the reject form for a waiting or approved listing.
      */
     public function confirmReject(int $id): void
@@ -290,7 +305,7 @@ new #[Title('Listing approvals')] class extends Component {
                                 <div class="flex justify-end gap-1">
                                     @can('decide', $item)
                                         <flux:button size="xs" variant="primary" inset="top bottom" wire:click="confirmApprove({{ $item->id }})">{{ __('Approve') }}</flux:button>
-                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="confirmReject({{ $item->id }})">{{ __('Reject') }}</flux:button>
+                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="confirmReject({{ $item->id }})">{{ __('Send back…') }}</flux:button>
                                     @endcan
                                 </div>
                             </flux:table.cell>
@@ -336,7 +351,7 @@ new #[Title('Listing approvals')] class extends Component {
                                         <flux:button size="xs" variant="primary" inset="top bottom" wire:click="confirmPublish({{ $item->id }})">{{ __('Publish') }}</flux:button>
                                     @endcan
                                     @can('decide', $item)
-                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="confirmReject({{ $item->id }})">{{ __('Reject') }}</flux:button>
+                                        <flux:button size="xs" variant="ghost" inset="top bottom" wire:click="confirmReject({{ $item->id }})">{{ __('Send back…') }}</flux:button>
                                     @endcan
                                 </div>
                             </flux:table.cell>
@@ -387,7 +402,9 @@ new #[Title('Listing approvals')] class extends Component {
             <form wire:submit="approve" class="space-y-6">
                 <div>
                     <flux:heading size="lg">{{ __('Approve :item?', ['item' => $this->approving->name]) }}</flux:heading>
-                    <flux:text class="mt-2">{{ __('It stays off sale until it is published.') }}</flux:text>
+                    <flux:text class="mt-2">{{ auth()->user()?->can('publish', $this->approving)
+                        ? __('Approved, it stays off sale until it is published. Approve & publish puts it on sale straight away.')
+                        : __('It stays off sale until it is published.') }}</flux:text>
                 </div>
 
                 @if ($this->approving->description)
@@ -415,6 +432,9 @@ new #[Title('Listing approvals')] class extends Component {
                         <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
                     </flux:modal.close>
 
+                    @can('publish', $this->approving)
+                        <flux:button wire:click="approveAndPublish">{{ __('Approve & publish') }}</flux:button>
+                    @endcan
                     <flux:button type="submit" variant="primary">{{ __('Approve') }}</flux:button>
                 </div>
             </form>
@@ -437,7 +457,7 @@ new #[Title('Listing approvals')] class extends Component {
                     <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
                 </flux:modal.close>
 
-                <flux:button type="submit" variant="danger">{{ __('Reject') }}</flux:button>
+                <flux:button type="submit" variant="danger">{{ __('Send back') }}</flux:button>
             </div>
         </form>
     </flux:modal>
