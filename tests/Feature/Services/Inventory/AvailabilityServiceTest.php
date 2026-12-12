@@ -252,11 +252,11 @@ test('running out renders as a 409 option_unavailable error on the API', functio
     $tenant = tenantOnDomain();
 
     $response = withinTenant($tenant, function (): ?JsonResponse {
-        $exception = new OptionUnavailableException(Option::factory()->create(), 2, 1);
+        $exception = new OptionUnavailableException(Option::factory()->create(['name' => 'Solo']), 2, 1);
 
         return $exception->render(Request::create('/api/v1/bookings', 'POST'));
     });
 
     expect($response?->getStatusCode())->toBe(409)
-        ->and($response?->getData(true))->toBe(['error' => 'option_unavailable', 'requested' => 2, 'available' => 1]);
+        ->and($response?->getData(true))->toBe(['error' => ['code' => 'option_unavailable', 'message' => 'Only 1 of Solo left; you asked for 2.', 'requested' => 2, 'available' => 1]]);
 });

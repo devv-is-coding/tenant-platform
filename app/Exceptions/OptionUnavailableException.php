@@ -32,10 +32,10 @@ class OptionUnavailableException extends HttpException
             return null;
         }
 
-        return response()->json([
-            'error' => 'option_unavailable',
-            'requested' => $this->requested,
+        return ApiException::respond(Response::HTTP_CONFLICT, 'option_unavailable', __('Only :available of :option left; you asked for :requested.', [
             'available' => $this->available,
-        ], Response::HTTP_CONFLICT);
+            'option' => $this->option->name,
+            'requested' => $this->requested,
+        ]), ['requested' => $this->requested, 'available' => $this->available]);
     }
 }
