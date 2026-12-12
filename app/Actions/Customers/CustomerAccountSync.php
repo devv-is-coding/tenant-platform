@@ -118,6 +118,65 @@ class CustomerAccountSync
     }
 
     /**
+     * The customer an email and password belong to, whichever agency they
+     * belong to: for asking to move to another agency, where signing in is
+     * refused because the account is another agency's. The password kept
+     * here is tried first, then Firebase's, which a reset may have changed.
+     * Nothing is changed or created.
+     *
+     * @throws ApiException
+     * @throws FirebaseUnavailableException
+     */
+    public function provenCustomer(string $email, string $password): User
+    {
+        $account = User::query()->where('email', $email)->where('role', Role::Customer)->first();
+
+        if ($account === null) {
+            throw $this->invalidCredentials();
+        }
+
+        if (! Hash::check($password, $account->password) && $this->firebase->verifyPassword($email, $password) === null) {
+            throw $this->invalidCredentials();
+        }
+
+        return $this->activeOrRefused($account);
+    }
+
+    /**
+     * The customer a verified Firebase or Google sign-in belongs to, for the
+     * same purpose: the account already linked to it, or the one with its
+     * email once Firebase has verified that email. Nothing is created.
+     *
+     * @throws ApiException
+     */
+    public function provenCustomerFromFirebase(FirebaseIdentity $identity): User
+    {
+        $account = $this->linkedTo($identity);
+
+        if ($account === null && $identity->email !== null && $identity->emailVerified) {
+            $account = User::query()->where('email', $identity->email)->first();
+        }
+
+        if ($account === null || $account->role !== Role::Customer || $identity->disabled) {
+            throw $this->invalidCredentials();
+        }
+
+        return $this->activeOrRefused($account);
+    }
+
+    /**
+     * @throws ApiException
+     */
+    private function activeOrRefused(User $account): User
+    {
+        if (! $account->is_active) {
+            throw $this->accountInactive();
+        }
+
+        return $account;
+    }
+
+    /**
      * Find or create the customer a verified Firebase or Google sign-in belongs to.
      *
      * @throws ApiException

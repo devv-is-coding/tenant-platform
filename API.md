@@ -156,7 +156,10 @@ Records are addressed by public values that never collide between agencies:
 | --- | --- |
 | Chat | `id`, a UUID string |
 | Booking | `reference`, such as `"BK-QZTR-104233"` |
+| Payment | `reference`, such as `"BK-QZTR-104233-P1"` |
 | Device (sign-in) | `id`, a number |
+| Listing | `slug` |
+| Option, booking question | `id`, a number, meaningful only inside its listing on this agency's domain |
 
 Never build anything on a value's format. Treat each one as an opaque string or number.
 
@@ -432,6 +435,362 @@ Signs out every device but this one.
 { "data": { "signed_out": 2 } }
 ```
 
+### Moving to this agency
+
+A customer of another agency who signs in here gets `409 account_belongs_to_another_agency`.
+Offer them a transfer request. The agency they are leaving decides it, and they may still owe it
+money or travel. Never plan-gated.
+
+#### `POST auth/transfer-requests`
+
+Proven by credentials, since the customer holds no token here. Send either `email` and `password`,
+or `id_token` (a Firebase ID token, for Google customers).
+
+`201` with a token good only for following this request, and the request:
+
+```json
+{
+  "data": {
+    "token": "31|Qx8…",
+    "transfer": {
+      "id": 7,
+      "status": "pending",
+      "from_agency": { "name": "Dumaguete Branch" },
+      "to_agency": { "name": "Tanjay Branch" },
+      "requested_at": "2026-12-12T03:15:00+00:00",
+      "decided_at": null,
+      "decline_reason": null
+    }
+  }
+}
+```
+
+- Asking again while the same request is pending answers `200` with that request and a new
+  token, so an app that lost the token can pick it up again.
+- `status` is one of `pending`, `released`, `declined`, `cancelled`.
+
+Refusals:
+
+- `401 invalid_credentials`, `403 account_inactive`.
+- `409 already_with_this_agency`: they can just sign in.
+- `409 transfer_already_pending`: they asked another agency already.
+
+#### `GET auth/transfer-requests/{id}` *transfer token*
+
+The request, as above. Any other token, or another agency's domain, gets `404` or `401`.
+
+#### `DELETE auth/transfer-requests/{id}` *transfer token*
+
+Withdraws a pending request. `200` with it, `cancelled`. Already decided or withdrawn:
+`409 transfer_already_decided`.
+
+**Once released**, every token the customer holds stops working, the transfer token included. They
+sign in here as usual. A decline comes with `decline_reason`. The customer is emailed either way.
+Their bookings and payments stay with the old agency, and are there again if they ever move back.
+
+### Catalog
+
+**Plan:** `catalog`. No token needed: guests may browse.
+
+#### `GET listings`
+
+The agency's published listings, as a list (section 3, *Lists*). Filters:
+
+| Query parameter | Rule |
+| --- | --- |
+| `type` | `tour`, `visa` or `hotel` |
+| `min_price`, `max_price` | In minor units (centavos). Listings with an option priced in the range. |
+| `locality` | Part of a stop's place name, or a country code (`PH`) |
+| `from`, `to` | `YYYY-MM-DD`. Tours departing in the window. Stays and visas aren't dated, so they always match. |
+| `sort` | `newest` (default), `price`, `-price`, `rating`, `name`, `departure` |
+
+A listing:
+
+```json
+{
+  "slug": "apo-island",
+  "name": "Apo Island Day Trip",
+  "type": "tour",
+  "summary": "Snorkel with sea turtles…",
+  "from_price": { "amount_minor": 129900, "currency": "PHP", "formatted": "₱1,299.00" },
+  "image_url": "https://…/apo.jpg",
+  "rating": { "average": 4.5, "count": 12 },
+  "departs_on": "2027-03-10",
+  "returns_on": "2027-03-13"
+}
+```
+
+`departs_on` and `returns_on` are dates (`YYYY-MM-DD`), and `null` except on tours.
+
+#### `GET listings/{slug}`
+
+The listing's page: the fields above, plus:
+
+- **`description`:** plain text.
+- **`profile`:** what its type adds.
+  - tour: `max_adults`, `max_kids`, `baggage_allowance_kg`, `meeting_point`, `inclusions`,
+    `departs_on`, `returns_on`
+  - hotel: `max_adults`, `amenities`, `check_in_time`, `check_out_time`
+  - visa: `processing_days_min`, `processing_days_max`, `validity_days`, `requirements`
+- **`options`:** what can be booked, cheapest first: `{id, name, description, availability, price,
+  min_nights, max_nights}`. `availability` is `capacity` (seats), `nightly` (rooms) or `unlimited`.
+- **`media`:** `{url, type, description, featured}`, in the agency's order.
+- **`reviews`:** the 10 most recent: `{customer_name, rating, title, content, created_at}`.
+- **`booking_questions`:** what each booking line must answer: `{id, label, type, required,
+  choices}`. `type` is one of `short_text`, `long_text`, `number`, `yes_no`, `date`, `choice`.
+- **`itinerary`:** tours only, otherwise `null`:
+  - `stops`, in order: `{sequence, location, country_code, starts_on, ends_on}`. These always show.
+  - `route`: `{sequence, latitude, longitude}` for drawing the map. Only stops with coordinates are
+    in it. It is `null` when the plan lacks `itinerary_map`.
+
+An unknown or unpublished listing: `404 not_found`.
+
+#### `GET listings/{slug}/availability?from=&to=`
+
+**Plan:** `inventory`. What is left of each option, for a date picker. `from` and `to` are
+`YYYY-MM-DD`, `to` after `from`, at most 62 nights apart (otherwise `422`).
+
+```json
+{
+  "data": [
+    { "option_id": 31, "availability": "nightly", "available": null, "nights": [{ "date": "2027-01-10", "available": 4 }] },
+    { "option_id": 32, "availability": "capacity", "available": 12, "nights": null },
+    { "option_id": 33, "availability": "unlimited", "available": null, "nights": null }
+  ]
+}
+```
+
+### Bookings
+
+**Token** on every call. Booking (`POST bookings`) also needs the plan's `bookings`; reading and
+cancelling don't, so a customer always keeps their bookings.
+
+A booking:
+
+```json
+{
+  "reference": "BK-QZTR-104233",
+  "status": "pending",
+  "payment_status": "unpaid",
+  "fulfilment_status": "not_started",
+  "rejection_reason": null,
+  "total": { "amount_minor": 99800, "currency": "PHP", "formatted": "₱998.00" },
+  "amount_paid": { "amount_minor": 0, "currency": "PHP", "formatted": "₱0.00" },
+  "amount_refunded": { "amount_minor": 0, "currency": "PHP", "formatted": "₱0.00" },
+  "balance": { "amount_minor": 99800, "currency": "PHP", "formatted": "₱998.00" },
+  "expires_at": "2026-12-13T09:00:00+08:00",
+  "approved_at": null,
+  "cancelled_at": null,
+  "created_at": "2026-12-12T09:00:00+08:00",
+  "lines": [
+    {
+      "option_id": 31, "listing_name": "Apo Island Day Trip", "option_name": "Solo", "type": "tour",
+      "quantity": 2, "nights": null, "starts_on": null, "ends_on": null, "adults": null, "kids": null,
+      "unit_price": { "amount_minor": 49900, "currency": "PHP", "formatted": "₱499.00" },
+      "line_total": { "amount_minor": 99800, "currency": "PHP", "formatted": "₱998.00" }
+    }
+  ],
+  "refunds": []
+}
+```
+
+- **`status`:** `pending` (waiting for the agency), `approved`, `rejected` (with
+  `rejection_reason`), `cancelled` or `expired`.
+- **`payment_status`:** `unpaid`, `partially_paid`, `paid`, `refunded` or `partially_refunded`.
+- **`fulfilment_status`:** `not_started`, `checked_in`, `completed` or `no_show`.
+- **`balance`:** what is still owed.
+- **`refunds`:** the money asked back, oldest first (see *Refunds*).
+- **`expires_at`:** the hold's deadline. A `pending` booking that is neither paid nor approved by
+  then becomes `expired`. `null` when there is no hold.
+
+#### `POST bookings` *token*
+
+**Plan:** `bookings`. Header **`Idempotency-Key`** is required: a value of up to 200 characters that
+the app makes for each booking attempt (a UUID). Send the same key when retrying. The same customer
+sending the same key within 24 hours gets the booking it made back, with `200`, and nothing is
+booked twice. A new booking answers `201`. No key: `400 idempotency_key_required`.
+
+```json
+{
+  "lines": [
+    { "option_id": 31, "quantity": 2, "answers": { "7": "P1234567" } },
+    { "option_id": 40, "starts_on": "2027-01-10", "ends_on": "2027-01-12", "adults": 2, "kids": 1 }
+  ]
+}
+```
+
+| Field | Rule |
+| --- | --- |
+| `lines` | 1 to 10 lines |
+| `lines.*.option_id` | An option of a published listing (`GET listings/{slug}`) |
+| `lines.*.quantity` | 1 to 50, default 1 |
+| `lines.*.starts_on`, `ends_on` | `YYYY-MM-DD`. Required for a stay (`nightly` option): check-in and check-out. |
+| `lines.*.adults`, `kids` | Guests: adults 1 to 50 (default 1), kids 0 to 50 (default 0). The listing's limits apply. |
+| `lines.*.answers` | The listing's `booking_questions`, keyed by question `id`. A required question left out fails as `lines.0.answers.7`. |
+
+Refusals:
+
+- An option that can't be booked: a field error on `lines.N.option_id`.
+- Not enough left: `409 option_unavailable`, with `error.requested` and `error.available`.
+- Rules of the listing (a stay without dates, too many guests, nights outside the option's limits):
+  `422 booking_not_possible`, with the reason in `error.message`.
+
+#### `GET bookings` *token*
+
+The customer's bookings at this agency, newest first, as a list (section 3, *Lists*). A customer
+who moves away and back finds their old bookings again.
+
+#### `GET bookings/{reference}` *token*
+
+One booking. Someone else's or an unknown reference: `404 not_found`.
+
+#### `POST bookings/{reference}/cancel` *token*
+
+Optional `reason` (up to 500 characters). Allowed while `pending` or `approved`. There is no
+cancellation window. Answers the cancelled booking. Otherwise a field error on `approval`.
+Cancelling releases the seats or rooms. Money paid is not returned by cancelling: ask for a refund
+(`POST bookings/{reference}/refunds`).
+
+### Payments
+
+**Token** on every call. The booking's `balance` (above) is what is still owed.
+
+#### `GET bookings/{reference}/payments` *token*
+
+The payments on the booking, oldest first, as `{"data": [...]}` (not paged: a booking has a few):
+
+```json
+{ "reference": "BK-QZTR-104233-P1", "amount": { "amount_minor": 40000, "currency": "PHP", "formatted": "₱400.00" },
+  "method": "cash", "status": "succeeded", "paid_at": "2026-12-12T10:15:00+08:00" }
+```
+
+`method` is `cash`, `credit_card`, `stripe` or `bank_transfer`. `status` is `pending`,
+`succeeded`, `failed`, `refunded` or `partially_refunded`.
+
+#### `POST bookings/{reference}/payment-link` *token*
+
+**Plan:** `stripe_payments`. A Stripe page where the customer pays the **balance** (never the
+total) by card:
+
+```json
+{ "data": { "url": "https://invoice.stripe.com/i/…", "amount": { "amount_minor": 19900, "currency": "PHP", "formatted": "₱199.00" } } }
+```
+
+Open `url` in the browser. Asking again for the same balance gives the same page. Coming back from
+the page changes nothing: the payment counts only once Stripe tells the agency it arrived, a few
+seconds later. Fetch the booking again to see it. Without the feature in `app-config`'s
+`features`, show "pay at the agency" instead: staff record cash and transfers there.
+
+- Cancelled, rejected or expired, or nothing owed: `409 nothing_to_pay`.
+- Stripe cannot be reached: `503 payment_provider_unavailable`.
+
+### Refunds
+
+#### `POST bookings/{reference}/refunds` *token*
+
+**Plan:** `bookings`. Ask the agency for money back:
+
+| Field | Rule |
+| --- | --- |
+| `reason` | Required, up to 2,000 characters |
+| `amount` | Optional, in minor units (centavos). Leave it out to ask for everything that can still be refunded. |
+
+Answers `201` with the refund. The booking's `refunds` list shows it from then on:
+
+```json
+{ "id": 12, "status": "requested", "type": "full",
+  "amount": { "amount_minor": 59900, "currency": "PHP", "formatted": "₱599.00" },
+  "reason": "The trip was moved.", "decision_reason": null,
+  "requested_at": "2026-12-12T11:00:00+08:00", "decided_at": null, "processed_at": null }
+```
+
+- **`status`:** `requested`, then `approved` (perhaps for less: see `amount`) or `rejected` (with
+  `decision_reason`), then `processed` once paid out. `failed` means Stripe could not pay it out
+  yet. The agency still owes it.
+- **`type`:** `full` (everything paid) or `partial`.
+- An approved full refund cancels the booking.
+
+The agency decides how the money goes back (cash, transfer or the card). Field errors:
+
+- `refund`: the booking isn't paid in full, nothing is left to refund, or another request is
+  still waiting for a decision. One at a time.
+- `amount`: more than can still be refunded.
+- `reason`: missing.
+
+### Reviews
+
+#### `POST bookings/{reference}/review` *token*
+
+**Plan:** `reviews`. Review the booking's listing, once per booking:
+
+| Field | Rule |
+| --- | --- |
+| `rating` | Required, 1 to 5 |
+| `title` | Optional, up to 100 characters |
+| `content` | Optional, up to 5,000 characters |
+| `listing` | The slug of the listing reviewed. Required only when the booking has several. |
+
+Answers `201`:
+
+```json
+{ "id": 9, "listing": { "slug": "apo-island", "name": "Apo Island Day Trip" }, "rating": 4,
+  "title": "Lovely day", "content": "Turtles everywhere.", "created_at": "2026-12-12T12:00:00+08:00" }
+```
+
+It shows on the listing at once, and the agency may hide it later. A booking can be reviewed once
+it is **paid in full**, whether or not the trip has happened. A cancelled, rejected or expired one
+can be reviewed only if money went back on it. Otherwise a field error on `booking` (also once
+already reviewed), or on `listing` (missing, or not on the booking).
+
+### Wishlist
+
+**Token** on every call.
+
+#### `GET wishlist` *token*
+
+The customer's saved listings that are still on sale, most recently saved first, as
+`{"data": [...]}` (not paged). Each one: `{ "saved_at": "…", "listing": { …a listing… } }` (as in
+`GET listings`). A listing taken off sale drops out, and comes back if it returns.
+
+#### `POST wishlist` *token*
+
+**Plan:** `reviews`. `{ "listing": "apo-island" }`. Answers `201` with the saved entry. Saving it
+again is harmless. A listing that isn't on sale, or doesn't exist: `404 not_found`.
+
+#### `DELETE wishlist/{slug}` *token*
+
+Takes it off. `204`. Works on any plan, and for a listing no longer on sale.
+
+### Notifications
+
+**Plan:** `notifications`. **Token** on every call.
+
+#### `GET notifications` *token*
+
+The customer's feed at this agency, newest first, as a list (section 3, *Lists*), with
+`meta.unread_count`:
+
+```json
+{ "id": 88, "type": "booking_approved", "title": "Booking approved",
+  "message": "Your booking BK-QZTR-104233 is confirmed.", "booking_reference": "BK-QZTR-104233",
+  "read": false, "read_at": null, "created_at": "2026-12-12T13:00:00+08:00" }
+```
+
+`booking_reference` is set when the news is about a booking: open it with `GET bookings/{reference}`.
+`type` is one of `user_registered`, `profile_updated`, `booking_created`, `booking_approved`,
+`booking_rejected`, `booking_cancelled`, `payment_received`, `payment_link_generated`,
+`payment_failed`, `invoice_sent`, `refund_approved`, `refund_rejected`, `refund_processed`,
+`password_changed`. Treat an unknown type as plain news. A customer who moved here sees this agency's
+feed only.
+
+#### `POST notifications/{id}/read` *token*
+
+Marks one read and answers it. Someone else's or unknown: `404 not_found`.
+
+#### `POST notifications/read-all` *token*
+
+Marks the whole feed read. `204`.
+
 ### Assistant
 
 #### `GET assistant/context`
@@ -563,6 +922,20 @@ Refusals:
   customer already checked in at it. The key is `qr`, not `code`.
 - `422` with `errors.booking`: the booking cannot be checked in in its status.
 
+#### `GET bookings/{reference}/qr` *token*
+
+**Plan:** `qr_check_in`. The booking's own code, which staff scan to check the guest in at a hotel:
+
+```json
+{ "data": { "code": "eyJr…", "expires_at": "2026-12-12T03:25:00+00:00" } }
+```
+
+Draw `code` as a QR code. It lives ten minutes and works once, so fetch a fresh one each time the
+screen opens, and again after `expires_at`. It carries no name or amount.
+
+- `404 not_found`: no booking of the customer's has that reference.
+- `409 qr_unavailable`: the booking is not approved, or it is completed or a no-show.
+
 ## 6. Error codes
 
 | Status | `code` | Meaning |
@@ -570,6 +943,7 @@ Refusals:
 | 401 | `unauthenticated` | No token, or one that no longer works or belongs to another agency. Sign in again. |
 | 401 | `invalid_credentials` | Wrong email or password. |
 | 401 | `invalid_firebase_token` | The Firebase or Google ID token is invalid or expired. |
+| 400 | `idempotency_key_required` | Send an `Idempotency-Key` header with the booking. |
 | 403 | `not_a_customer` | The token belongs to staff or the super admin. |
 | 403 | `account_inactive` | The account is turned off. Contact the agency. |
 | 403 | `account_not_allowed` | The Firebase sign-in belongs to a staff account. |
@@ -585,12 +959,20 @@ Refusals:
 | 409 | `email_not_verified` | Verify the email before a Firebase sign-in can join the existing account. |
 | 409 | `account_deleted` | The account with this email was deleted. The agency can restore it. |
 | 409 | `email_already_verified` | Nothing to send. |
+| 409 | `already_with_this_agency` | Nothing to transfer. Sign in instead. |
+| 409 | `transfer_already_pending` | A request to another agency is already pending. |
+| 409 | `transfer_already_decided` | The request was decided or withdrawn already. |
+| 409 | `nothing_to_pay` | The booking is closed, or nothing is owed. |
+| 409 | `qr_unavailable` | The booking cannot be checked in: not approved, or over. |
+| 409 | `option_unavailable` | Not enough left: see `error.requested` and `error.available`. |
 | 409 | `chat_already_open` | One open chat at a time. |
 | 409 | `chat_already_taken` | Staff took the chat. Close it instead of cancelling. |
 | 422 | `email_required` | The Firebase user has no email. |
 | 422 | `profile_incomplete` | Fill in the fields in `error.missing` first. |
+| 422 | `booking_not_possible` | The listing's rules refuse the booking; the reason is in the message. |
 | 422 | *(no code)* | Field errors in `errors` (section 3, *Validation*). |
 | 429 | `too_many_requests` | Wait the `Retry-After` seconds. |
 | 503 | `firebase_unavailable` | Signing in needs Firebase, which cannot be reached. Try again shortly. |
+| 503 | `payment_provider_unavailable` | Stripe cannot be reached. Try again, or pay at the agency. |
 | 503 | `unavailable` | The service is down for a moment. Try again shortly. |
 | any | `http_error` | Any other failure. Show the message. |

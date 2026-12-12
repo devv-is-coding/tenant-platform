@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\BookingApprovalStatus;
 use App\Enums\PlanTier;
 use App\Enums\Role;
 use App\Models\Booking;
@@ -7,6 +8,7 @@ use App\Models\CheckIn;
 use App\Models\ItineraryStop;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Fulfilment\FulfilmentService;
 use App\Services\Fulfilment\QrTokenSigner;
 
 use function Pest\Laravel\travel;
@@ -96,4 +98,41 @@ test('without QR check-in in the plan the app cannot check in', function () {
     callApi($agency, 'POST', 'check-ins', ['booking' => 'DGTE-2026-0002', 'code' => $code], $token)
         ->assertForbidden()
         ->assertJsonPath('error.code', 'feature_not_in_plan');
+});
+
+test('the app shows the booking\'s code, which checks the guest in when staff scan it', function () {
+    travelTo('2026-12-02 09:40:00');
+    [$agency, $token, $booking] = touringCustomer();
+    $staff = User::factory()->role(Role::Staff)->for($agency)->create();
+
+    $qr = callApi($agency, 'GET', "bookings/{$booking->reference}/qr", token: $token)
+        ->assertOk()
+        ->assertJsonPath('data.expires_at', now()->addMinutes(10)->toIso8601String())
+        ->json('data.code');
+
+    $checkIn = withinTenant($agency, fn (): CheckIn => app(FulfilmentService::class)->checkInWithBookingQr($qr, $staff));
+
+    expect($checkIn->booking_id)->toBe($booking->id);
+});
+
+test('a booking not approved has no code, nor another customer\'s', function () {
+    [$agency, $token, $booking] = touringCustomer();
+    $stranger = User::factory()->role(Role::Customer)->for($agency)->create();
+
+    callApi($agency, 'GET', "bookings/{$booking->reference}/qr", token: $stranger->createToken('iPad', ['agency:'.$agency->id])->plainTextToken)
+        ->assertNotFound();
+
+    withinTenant($agency, fn () => $booking->forceFill(['approval_status' => BookingApprovalStatus::Pending])->save());
+
+    callApi($agency, 'GET', "bookings/{$booking->reference}/qr", token: $token)
+        ->assertConflict()
+        ->assertJsonPath('error.code', 'qr_unavailable');
+});
+
+test('without QR check-in in the plan the app has no booking code', function () {
+    [$agency, $token, $booking] = touringCustomer(tier: null);
+
+    callApi($agency, 'GET', "bookings/{$booking->reference}/qr", token: $token)
+        ->assertForbidden()
+        ->assertJsonPath('error.feature', 'qr_check_in');
 });
