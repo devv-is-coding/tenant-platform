@@ -1,9 +1,9 @@
 # Customer API reference
 
 This is the API that an agency's own Flutter app talks to: how the app looks for the agency,
-signing customers up and in, their account, their devices, chatting with the agency, and checking in at a tour stop. Each later
-customer item (catalog, bookings, payments, refunds, reviews, notifications) adds its endpoints
-here when it is built.
+signing customers up and in, their account and devices, the catalog, bookings, payments, refunds,
+reviews, the wishlist, notifications, the AI assistant's facts, chatting with the agency, and
+checking in at a tour stop.
 
 ## Contents
 
@@ -25,6 +25,28 @@ https://{agency-domain}/api/v1/
 Each agency's app is built for one domain. The API does not exist on the platform's own domain
 (404). Customers belong to one agency. A token issued on one agency's domain never works on
 another's.
+
+| Where | Agency domain | Example |
+| --- | --- | --- |
+| Live | `{subdomain}.devv-travels.world`, HTTPS | `https://dumaguete.devv-travels.world/api/v1/app-config` |
+| Local Docker stack | `{subdomain}.localhost:8000`, HTTP | `http://dumaguete.localhost:8000/api/v1/app-config` |
+
+The subdomain is the one chosen when the super admin onboarded the agency. An Android emulator or a
+phone cannot reach `*.localhost` on the development PC, so build and test the app against the live
+domain. Make the domain a build setting (for example `--dart-define=AGENCY_DOMAIN=…`), so the same
+code builds each agency's app.
+
+**What else the app needs besides this API:**
+
+- **Firebase**, for signing in with the Firebase SDK and for the chat's messages (section 5,
+  *Chat with the agency*). Every agency shares the platform's Firebase project, `devv-travels`.
+  Register the Android and iOS apps in it and add their config files (for example with
+  `flutterfire configure`). Firebase is also what sends the verification and password-reset
+  emails.
+- **A web browser** for card payments: Stripe's payment page opens outside the app (section 5,
+  *Payments*).
+- **No push notifications.** The app reads `GET notifications` (`meta.unread_count` for a badge)
+  when it opens and when the customer pulls to refresh.
 
 **Headers.**
 
@@ -51,7 +73,7 @@ how the customer tells their devices apart in `GET auth/sessions`.
 
 ## 2. Signing in
 
-The customer's account exists twice, kept in step: once here and once in the agency's Firebase
+The customer's account exists twice, kept in step: once here and once in the platform's Firebase
 project. Firebase sends the verification and password-reset emails. Every sign-in ends the same
 way, with a token and the account:
 
@@ -580,10 +602,10 @@ A booking:
   "amount_paid": { "amount_minor": 0, "currency": "PHP", "formatted": "₱0.00" },
   "amount_refunded": { "amount_minor": 0, "currency": "PHP", "formatted": "₱0.00" },
   "balance": { "amount_minor": 99800, "currency": "PHP", "formatted": "₱998.00" },
-  "expires_at": "2026-12-13T09:00:00+08:00",
+  "expires_at": "2026-12-13T01:00:00+00:00",
   "approved_at": null,
   "cancelled_at": null,
-  "created_at": "2026-12-12T09:00:00+08:00",
+  "created_at": "2026-12-12T01:00:00+00:00",
   "lines": [
     {
       "option_id": 31, "listing_name": "Apo Island Day Trip", "option_name": "Solo", "type": "tour",
@@ -663,7 +685,7 @@ The payments on the booking, oldest first, as `{"data": [...]}` (not paged: a bo
 
 ```json
 { "reference": "BK-QZTR-104233-P1", "amount": { "amount_minor": 40000, "currency": "PHP", "formatted": "₱400.00" },
-  "method": "cash", "status": "succeeded", "paid_at": "2026-12-12T10:15:00+08:00" }
+  "method": "cash", "status": "succeeded", "paid_at": "2026-12-12T02:15:00+00:00" }
 ```
 
 `method` is `cash`, `credit_card`, `stripe` or `bank_transfer`. `status` is `pending`,
@@ -703,7 +725,7 @@ Answers `201` with the refund. The booking's `refunds` list shows it from then o
 { "id": 12, "status": "requested", "type": "full",
   "amount": { "amount_minor": 59900, "currency": "PHP", "formatted": "₱599.00" },
   "reason": "The trip was moved.", "decision_reason": null,
-  "requested_at": "2026-12-12T11:00:00+08:00", "decided_at": null, "processed_at": null }
+  "requested_at": "2026-12-12T03:00:00+00:00", "decided_at": null, "processed_at": null }
 ```
 
 - **`status`:** `requested`, then `approved` (perhaps for less: see `amount`) or `rejected` (with
@@ -736,7 +758,7 @@ Answers `201`:
 
 ```json
 { "id": 9, "listing": { "slug": "apo-island", "name": "Apo Island Day Trip" }, "rating": 4,
-  "title": "Lovely day", "content": "Turtles everywhere.", "created_at": "2026-12-12T12:00:00+08:00" }
+  "title": "Lovely day", "content": "Turtles everywhere.", "created_at": "2026-12-12T04:00:00+00:00" }
 ```
 
 It shows on the listing at once, and the agency may hide it later. A booking can be reviewed once
@@ -775,7 +797,7 @@ The customer's feed at this agency, newest first, as a list (section 3, *Lists*)
 ```json
 { "id": 88, "type": "booking_approved", "title": "Booking approved",
   "message": "Your booking BK-QZTR-104233 is confirmed.", "booking_reference": "BK-QZTR-104233",
-  "read": false, "read_at": null, "created_at": "2026-12-12T13:00:00+08:00" }
+  "read": false, "read_at": null, "created_at": "2026-12-12T05:00:00+00:00" }
 ```
 
 `booking_reference` is set when the news is about a booking: open it with `GET bookings/{reference}`.
@@ -835,6 +857,23 @@ instruction, and the rest as the facts.
 The messages are not in this API. The app reads and writes them in Firestore, at the chat's
 `firestore_path`, signed in to Firebase as the same customer. This API opens, cancels and closes
 the chat.
+
+**Firebase sign-in for the chat.** Firestore lets in only the customer's own Firebase user. A
+customer who signed in with `auth/firebase` or `auth/google` already is. One who signed in with
+`auth/login` signs in to Firebase too, with `signInWithEmailAndPassword` and the same email and
+password (the API keeps the two in step).
+
+**In Firestore**, under `firestore_path` (`chats/{id}`):
+
+| Path | Who writes | Fields |
+| --- | --- | --- |
+| `chats/{id}` | The server only | `status` (`waiting`, `active`, `closed`, `cancelled`), `customer_uid`, `staff_uid` (`null` until taken), `tenant`, `updated_at`. Listen to it to see the chat being taken or closed. |
+| `chats/{id}/messages/{auto id}` | The customer and the member of staff who took the chat | `sender`: the writer's Firebase uid. `text`: 1 to 2,000 characters. `sent_at`: `FieldValue.serverTimestamp()`. No other fields. |
+
+- Read the messages ordered by `sent_at`. A message from the customer has `sender` equal to
+  `customer_uid`. Anything else is from staff.
+- Messages can be written only while `status` is `active`. They are never edited or deleted.
+- Firestore refuses any other write. A write breaking these rules fails with `permission-denied`.
 
 A chat:
 
