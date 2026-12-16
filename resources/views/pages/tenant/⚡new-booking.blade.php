@@ -52,7 +52,12 @@ new #[Title('Book for a walk-in guest')] class extends Component {
 
     public string $customer_search = '';
 
-    public ?int $customer_id = null;
+    /**
+     * The guest, as the select's text: '' until one is chosen. A null would
+     * leave the browser showing the first customer as picked while nothing
+     * is (Livewire writes it as "null", which no option matches).
+     */
+    public string $customer_id = '';
 
     public string $first_name = '';
     public string $middle_name = '';
@@ -60,7 +65,11 @@ new #[Title('Book for a walk-in guest')] class extends Component {
     public string $email = '';
     public string $contact_number = '';
 
-    public ?int $option_id = null;
+    /**
+     * What the guest books, as the select's text: '' until one is chosen
+     * (see $customer_id).
+     */
+    public string $option_id = '';
 
     public string $quantity = '1';
 
@@ -88,11 +97,14 @@ new #[Title('Book for a walk-in guest')] class extends Component {
 
     /**
      * Start the answers afresh when the guest books something else: another
-     * listing asks other questions.
+     * listing asks other questions. Each starts as '', so a choice question's
+     * select shows its placeholder rather than its first choice as picked.
      */
     public function updatedOptionId(): void
     {
-        $this->answers = [];
+        unset($this->questions);
+
+        $this->answers = $this->questions->mapWithKeys(fn (BookingQuestion $question): array => [$question->id => ''])->all();
     }
 
     /**
@@ -147,7 +159,7 @@ new #[Title('Book for a walk-in guest')] class extends Component {
             $guest = $registerGuest->handle(Auth::user(), $this->only(array_keys($registerGuest->rules())));
 
             $this->guest_mode = 'existing';
-            $this->customer_id = $guest->id;
+            $this->customer_id = (string) $guest->id;
             $this->customer_search = $guest->email;
         }
 
@@ -367,7 +379,7 @@ new #[Title('Book for a walk-in guest')] class extends Component {
     #[Computed]
     public function summary(): ?array
     {
-        if ($this->option_id === null || $this->step < 4) {
+        if ($this->option_id === '' || $this->step < 4) {
             return null;
         }
 

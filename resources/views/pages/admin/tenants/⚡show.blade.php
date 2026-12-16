@@ -68,9 +68,12 @@ new class extends Component {
     public string $status_reason = '';
 
     /**
-     * The agency admin who asked for a pause.
+     * The agency admin who asked for a pause, as the select's text: '' until
+     * one is chosen. A null would leave the browser showing the first admin
+     * as picked while nothing is (Livewire writes it as "null", which no
+     * option matches), so the form would say none was chosen.
      */
-    public ?int $requested_by = null;
+    public string $requested_by = '';
 
     /**
      * Whether the admin form creates a new account or promotes someone
@@ -90,7 +93,11 @@ new class extends Component {
 
     public string $password_confirmation = '';
 
-    public ?int $user_id = null;
+    /**
+     * The manager or staff member to promote, as the select's text: '' until
+     * one is chosen (see $requested_by).
+     */
+    public string $user_id = '';
 
     /**
      * The admin the revoke confirmation is open for. Set only by
@@ -108,7 +115,11 @@ new class extends Component {
     #[Locked]
     public ?int $releasing_transfer_id = null;
 
-    public ?int $subscription_plan_id = null;
+    /**
+     * The plan to put the agency on, as the select's text: '' until one is
+     * chosen (see $requested_by).
+     */
+    public string $subscription_plan_id = '';
 
     /**
      * The invoice the payment form records against. Set only by

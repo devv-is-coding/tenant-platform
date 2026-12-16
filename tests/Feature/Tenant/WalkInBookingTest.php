@@ -104,6 +104,27 @@ test('a booking the stock cannot cover stops at the dates, before the guest is r
     expect(Booking::query()->count())->toBe(0);
 });
 
+test('the desk\'s selects start on their placeholders, and every question of the chosen option starts unanswered', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $customer = User::factory()->role(Role::Customer)->for($tenant)->create();
+    [$seat, $size] = withinTenant($tenant, function (): array {
+        $seat = seatOnTour();
+
+        return [$seat, BookingQuestion::factory()->ofType(BookingQuestionType::Choice)->create(['item_id' => $seat->item_id, 'label' => 'T-shirt size'])];
+    });
+
+    // '' matches each select's placeholder option. A null or a missing answer
+    // would leave the browser showing the first option as picked while none is.
+    walkInDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create())
+        ->assertSet('customer_id', '', true)
+        ->assertSet('option_id', '', true)
+        ->set('customer_id', (string) $customer->id)
+        ->call('nextStep')
+        ->assertSet('step', 2)
+        ->set('option_id', (string) $seat->id)
+        ->assertSet('answers', [$size->id => ''], true);
+});
+
 test('the desk asks the listing\'s questions with the dates: a required one left open stops there, and the answers go on the booking', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $customer = User::factory()->role(Role::Customer)->for($tenant)->create(['first_name' => 'Beatriz']);
