@@ -35,8 +35,9 @@ use Stripe\Exception\InvalidArgumentException as StripeConfigurationException;
 | the agency's own relations, never another agency's.
 |
 | The Admin can change plan by card (TA-27): a move up is paid through Stripe
-| Checkout, less the unused days already paid, and starts once Stripe
-| confirms it (the webhook); any other move waits for the paid period's end
+| Checkout and starts once Stripe confirms it (the webhook). Within five days
+| of paying for the period it costs only the difference and finishes that
+| period; after that, it costs less the unused days already paid; any other move waits for the paid period's end
 | (SchedulePlanChangeAction). An open invoice is paid by card the same way.
 | With a card saved and auto-pay on, new invoices are charged to it the day
 | they are issued, one retry three days later (TA-33, ManageAutoPayAction).
@@ -261,10 +262,11 @@ new #[Title('Plan & billing')] class extends Component {
 
     /**
      * Describe the plan chosen in the change-plan form: what a move up costs
-     * now (its price less the credit for the unused, paid days of the current
-     * plan), or when any other move happens, and the features it changes.
+     * now (its price less the credit for what was paid on the current plan,
+     * PlatformCheckout::quote()), or when any other move happens, and the
+     * features it changes.
      *
-     * @return array{plan: SubscriptionPlan, upgrade: bool, amount: Money|null, credit: Money|null, error: string|null, adds: list<PlanFeature>, removes: list<PlanFeature>}|null
+     * @return array{plan: SubscriptionPlan, upgrade: bool, amount: Money|null, credit: Money|null, keeps_period: bool, error: string|null, adds: list<PlanFeature>, removes: list<PlanFeature>}|null
      */
     #[Computed]
     public function planQuote(): ?array
@@ -275,7 +277,7 @@ new #[Title('Plan & billing')] class extends Component {
             return null;
         }
 
-        $quote = ['plan' => $plan, 'upgrade' => PlatformCheckout::isUpgrade($this->subscription, $plan), 'amount' => null, 'credit' => null, 'error' => null, ...$this->featureChangeFor($plan)];
+        $quote = ['plan' => $plan, 'upgrade' => PlatformCheckout::isUpgrade($this->subscription, $plan), 'amount' => null, 'credit' => null, 'keeps_period' => false, 'error' => null, ...$this->featureChangeFor($plan)];
 
         if (! $quote['upgrade']) {
             return $quote;
@@ -872,7 +874,7 @@ new #[Title('Plan & billing')] class extends Component {
         <form wire:submit="changePlan" class="space-y-6">
             <div>
                 <flux:heading size="lg">{{ $this->subscription ? __('Change plan') : __('Buy a plan') }}</flux:heading>
-                <flux:text class="mt-2">{{ __('A move up is paid by card now and starts at once, less the days you already paid for. Any other move starts when the paid period ends.') }}</flux:text>
+                <flux:text class="mt-2">{{ __('A move up is paid by card now and starts at once. Within :days days of paying for your plan, you pay only the difference; after that, less the days you already paid for. Any other move starts when the paid period ends.', ['days' => PlatformCheckout::FULL_CREDIT_DAYS]) }}</flux:text>
             </div>
 
             <flux:select wire:model.live="change_plan_id" :label="__('Plan')" :placeholder="__('Choose a plan…')" required>
@@ -895,13 +897,17 @@ new #[Title('Plan & billing')] class extends Component {
                             <dd>{{ Money::ofMinor($this->planQuote['plan']->amount_minor, $this->planQuote['plan']->currency)->format() }}</dd>
 
                             @if ($this->planQuote['credit']?->minor > 0)
-                                <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Credit for unused days') }}</dt>
+                                <dt class="text-zinc-500 dark:text-zinc-400">{{ $this->planQuote['keeps_period'] ? __('Already paid for this period') : __('Credit for unused days') }}</dt>
                                 <dd>−{{ $this->planQuote['credit']->format() }}</dd>
                             @endif
 
                             <dt class="font-medium text-zinc-800 dark:text-white">{{ __('To pay now') }}</dt>
                             <dd class="font-medium text-zinc-800 dark:text-white" data-test="amount-due">{{ $this->planQuote['amount']?->format() }}</dd>
                         </dl>
+
+                        @if ($this->planQuote['keeps_period'])
+                            <flux:text size="sm" data-test="keeps-period">{{ __('You paid for this period within the last :days days, so you pay only the difference. :plan runs until :date, then renews as usual.', ['days' => PlatformCheckout::FULL_CREDIT_DAYS, 'plan' => $this->planQuote['plan']->name, 'date' => $this->subscription?->current_period_end_on?->toFormattedDateString()]) }}</flux:text>
+                        @endif
                     @else
                         <flux:text size="sm">{{ __('Starts on :date. Until then the agency keeps :plan.', ['date' => $this->subscription?->next_billing_on?->toFormattedDateString(), 'plan' => $this->subscription?->plan_name]) }}</flux:text>
                     @endif

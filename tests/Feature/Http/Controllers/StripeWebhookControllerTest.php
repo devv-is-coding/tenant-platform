@@ -201,7 +201,7 @@ function platformCheckoutEvent(array $metadata, int $amountTotal, string $paymen
  *
  * @return array<string, string>
  */
-function planCheckoutMetadata(Tenant $tenant, SubscriptionPlan $plan, User $admin, int $amountMinor, int $creditMinor = 0): array
+function planCheckoutMetadata(Tenant $tenant, SubscriptionPlan $plan, User $admin, int $amountMinor, int $creditMinor = 0, bool $keepsPeriod = false): array
 {
     return [
         'purpose' => 'platform_plan',
@@ -209,6 +209,7 @@ function planCheckoutMetadata(Tenant $tenant, SubscriptionPlan $plan, User $admi
         'subscription_plan_id' => (string) $plan->id,
         'amount_minor' => (string) $amountMinor,
         'credit_minor' => (string) $creditMinor,
+        'keeps_period' => $keepsPeriod ? '1' : '0',
         'admin_id' => (string) $admin->id,
     ];
 }
@@ -233,6 +234,28 @@ test('a paid plan checkout puts the agency on the plan, its first invoice issued
         ->toBe(['2026-11-21', 166667, 33333, 166667, SubscriptionInvoiceStatus::Paid])
         ->and($invoice->payments()->sole()->only(['amount_minor', 'method', 'idempotency_key', 'stripe_payment_intent_id']))
         ->toBe(['amount_minor' => 166667, 'method' => PaymentMethod::Stripe, 'idempotency_key' => 'stripe:checkout:cs_1', 'stripe_payment_intent_id' => 'pi_platform_1']);
+});
+
+test('a plan bought for the difference finishes the period already paid for, and renews when the old one would have', function () {
+    Event::fake([TenantCreated::class]);
+    travelTo('2026-11-21 10:00:00');
+    $tenant = Tenant::factory()->create();
+    $admin = User::factory()->role(Role::Admin)->for($tenant)->create();
+    Subscription::factory()->for($tenant)->create([
+        'current_period_start_on' => '2026-11-01',
+        'current_period_end_on' => '2026-11-30',
+        'next_billing_on' => '2026-12-01',
+    ]);
+    $advanced = SubscriptionPlan::factory()->create(['tier' => PlanTier::Advanced, 'amount_minor' => 200000]);
+
+    deliverStripeEvent(platformCheckoutEvent(planCheckoutMetadata($tenant, $advanced, $admin, 100000, 100000, keepsPeriod: true), 100000))->assertOk();
+
+    $live = $tenant->liveSubscription()->sole();
+    $invoice = $live->invoices()->sole();
+    expect([$live->subscription_plan_id, $live->starts_on->toDateString(), $live->current_period_start_on->toDateString(), $live->current_period_end_on->toDateString(), $live->next_billing_on?->toDateString()])
+        ->toBe([$advanced->id, '2026-11-21', '2026-11-01', '2026-11-30', '2026-12-01'])
+        ->and([$invoice->period_start_on->toDateString(), $invoice->period_end_on->toDateString(), $invoice->amount_minor, $invoice->credit_minor, $invoice->status])
+        ->toBe(['2026-11-01', '2026-11-30', 100000, 100000, SubscriptionInvoiceStatus::Paid]);
 });
 
 test('a checkout Stripe delivers twice puts the agency on the plan once, with one payment', function () {

@@ -5,6 +5,7 @@ use App\Enums\Role;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
+use App\Models\SubscriptionPayment;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\User;
@@ -69,6 +70,21 @@ test('a move up shows its price, the credit for the unused days and what is due,
         ->assertSee(['Credit for unused days', '−₱200.00', 'To pay now', '₱700.00'])
         ->call('changePlan')
         ->assertRedirect('https://checkout.stripe.com/c/pay/cs_new');
+});
+
+test('within five days of paying, a move up shows only the difference, and that it finishes the period', function () {
+    travelTo('2026-11-21 10:00:00');
+    $tenant = tenantOnDomain();
+    $invoice = basicPaidForNovember($tenant)->invoices()->sole();
+    SubscriptionPayment::factory()->for($invoice, 'invoice')->create(['amount_minor' => 60000, 'paid_at' => '2026-11-18 09:00:00']);
+    $advanced = SubscriptionPlan::factory()->create(['name' => 'Agency Advanced Monthly', 'tier' => PlanTier::Advanced, 'amount_minor' => 90000]);
+    fakeStripe();
+
+    cardBillingPage($tenant)
+        ->call('openPlanChange')
+        ->set('change_plan_id', (string) $advanced->id)
+        ->assertSee(['Already paid for this period', '−₱600.00', 'To pay now', '₱300.00', 'Agency Advanced Monthly runs until Nov 30, 2026, then renews as usual.'])
+        ->assertDontSee('Credit for unused days');
 });
 
 test('a move down is scheduled for the end of the paid period, and shown until then', function () {

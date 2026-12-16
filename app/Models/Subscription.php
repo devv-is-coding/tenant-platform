@@ -143,18 +143,55 @@ class Subscription extends Model
      */
     public function unusedCreditMinor(CarbonInterface $today): int
     {
-        $invoice = $this->invoices()
-            ->whereDate('period_start_on', $this->current_period_start_on)
-            ->where('status', '!=', SubscriptionInvoiceStatus::Void)
-            ->first();
-
-        if ($invoice === null || $today->gt($this->current_period_end_on)) {
+        if ($today->gt($this->current_period_end_on)) {
             return 0;
         }
 
         $periodDays = (int) $this->current_period_start_on->diffInDays($this->current_period_end_on) + 1;
         $unusedDays = (int) $today->copy()->startOfDay()->diffInDays($this->current_period_end_on) + 1;
 
-        return intdiv(min($invoice->amount_paid_minor, $invoice->amount_minor) * min($unusedDays, $periodDays), $periodDays);
+        return intdiv($this->paidForPeriodMinor() * min($unusedDays, $periodDays), $periodDays);
+    }
+
+    /**
+     * Get what the agency has paid for the current period: the money received
+     * on its invoice, plus the credit an upgrade carried onto that invoice
+     * from the plan before, which was paid for too. Nothing without an
+     * invoice, or with a void one.
+     */
+    public function paidForPeriodMinor(): int
+    {
+        $invoice = $this->currentPeriodInvoice();
+
+        return $invoice === null ? 0 : min($invoice->amount_paid_minor, $invoice->amount_minor) + $invoice->credit_minor;
+    }
+
+    /**
+     * Get the day the current period's invoice was paid in full: the day of
+     * the payment that settled it. Null while anything is still owed, or
+     * when no payment on the ledger settled it.
+     */
+    public function periodPaidInFullOn(): ?CarbonInterface
+    {
+        $invoice = $this->currentPeriodInvoice();
+
+        if ($invoice?->status !== SubscriptionInvoiceStatus::Paid) {
+            return null;
+        }
+
+        $paidAt = $invoice->payments()->countingAsPaid()->max('paid_at');
+
+        return is_string($paidAt) ? Carbon::parse($paidAt)->startOfDay() : null;
+    }
+
+    /**
+     * Get the invoice billing the current period, unless it was voided.
+     */
+    private function currentPeriodInvoice(): ?SubscriptionInvoice
+    {
+        return $this->invoices()
+            ->whereDate('period_start_on', $this->current_period_start_on)
+            ->where('status', '!=', SubscriptionInvoiceStatus::Void)
+            ->first();
     }
 }
