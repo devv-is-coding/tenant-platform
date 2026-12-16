@@ -21,7 +21,6 @@ use App\Enums\PlanFeature;
 use App\Enums\Role;
 use App\Enums\TenantStatus;
 use App\Models\CustomerTransfer;
-use App\Models\PlanChangeRequest;
 use App\Models\PlatformAuditEvent;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
@@ -751,15 +750,6 @@ new class extends Component {
     }
 
     /**
-     * Get the plan the agency's admin is waiting to be put on, if they asked.
-     */
-    #[Computed]
-    public function pendingPlanRequest(): ?PlanChangeRequest
-    {
-        return PlanChangeRequest::query()->with('plan')->where('pending_for_tenant_id', $this->tenant->id)->first();
-    }
-
-    /**
      * Get every subscription the agency has held, newest first.
      *
      * @return Collection<int, Subscription>
@@ -1233,16 +1223,6 @@ new class extends Component {
                     <flux:text>{{ __('This agency has never had a subscription.') }}</flux:text>
                 @endif
             </flux:card>
-
-            @if ($this->pendingPlanRequest)
-                <flux:callout icon="information-circle" :heading="__('The agency\'s admin asked for :plan.', ['plan' => $this->pendingPlanRequest->plan?->name])" data-test="pending-plan-request">
-                    <x-slot name="actions">
-                        @can('viewAny', \App\Models\PlanChangeRequest::class)
-                            <flux:button size="sm" :href="route('admin.plan-requests.index')" wire:navigate>{{ __('Review request') }}</flux:button>
-                        @endcan
-                    </x-slot>
-                </flux:callout>
-            @endif
 
             <div class="absolute">
                 <flux:modal name="start-subscription" class="md:w-[28rem]">

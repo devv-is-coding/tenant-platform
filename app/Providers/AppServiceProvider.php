@@ -13,7 +13,6 @@ use App\Models\Option;
 use App\Models\Passkey;
 use App\Models\Payment;
 use App\Models\PersonalAccessToken;
-use App\Models\PlanChangeRequest;
 use App\Models\PlanFeatureSetting;
 use App\Models\Refund;
 use App\Models\RestoreRequest;
@@ -164,7 +163,6 @@ class AppServiceProvider extends ServiceProvider
             'media' => Media::class,
             'option' => Option::class,
             'payment' => Payment::class,
-            'plan_change_request' => PlanChangeRequest::class,
             'plan_feature' => PlanFeatureSetting::class,
             'refund' => Refund::class,
             'restore_request' => RestoreRequest::class,

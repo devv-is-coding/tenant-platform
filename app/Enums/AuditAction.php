@@ -83,6 +83,12 @@ enum AuditAction: string
     case PlanUpdated = 'plan.updated';
     case PlanDeleted = 'plan.deleted';
     case PlanFeatureMoved = 'plan_feature.moved';
+
+    /**
+     * The four plan request events are no longer recorded: agency admins
+     * change plan themselves (2026-12-16). Kept so older log entries still
+     * read.
+     */
     case PlanChangeRequested = 'plan.change_requested';
     case PlanChangeApproved = 'plan.change_approved';
     case PlanChangeDeclined = 'plan.change_declined';

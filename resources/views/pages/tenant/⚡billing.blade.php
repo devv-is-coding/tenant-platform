@@ -1,11 +1,9 @@
 <?php
 
 use App\Actions\Subscriptions\ManageAutoPayAction;
-use App\Actions\Subscriptions\RequestPlanChangeAction;
 use App\Actions\Subscriptions\SchedulePlanChangeAction;
 use App\Enums\PlanFeature;
 use App\Enums\PlanTier;
-use App\Models\PlanChangeRequest;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPayment;
@@ -34,16 +32,14 @@ use Stripe\Exception\InvalidArgumentException as StripeConfigurationException;
 | invoices and payments, all central data the platform owns, read through
 | the agency's own relations, never another agency's.
 |
-| The Admin can change plan by card (TA-27): a move up is paid through Stripe
-| Checkout and starts once Stripe confirms it (the webhook). Within five days
-| of paying for the period it costs only the difference and finishes that
-| period; after that, it costs less the unused days already paid; any other move waits for the paid period's end
+| The Admin changes plan by card (TA-27), with no request to the platform: a
+| move up is paid through Stripe Checkout and starts once Stripe confirms it
+| (the webhook). Within five days of paying for the period it costs only the
+| difference and finishes that period; after that, it costs less the unused
+| days already paid. Any other move waits for the paid period's end
 | (SchedulePlanChangeAction). An open invoice is paid by card the same way.
 | With a card saved and auto-pay on, new invoices are charged to it the day
 | they are issued, one retry three days later (TA-33, ManageAutoPayAction).
-| Anything off the price list's terms is still asked for: a super admin
-| approves or declines (RequestPlanChangeAction). One request waits at a
-| time, and the Admin can withdraw it. The outcome of each shows here.
 |
 | Its Admin's alone (TenantPolicy::viewBilling), so managers and staff never
 | see what the agency pays. In any status and on any plan: an agency always
@@ -62,18 +58,6 @@ new #[Title('Plan & billing')] class extends Component {
      * Rows on each page of invoices and of payments.
      */
     private const PER_PAGE = 10;
-
-    /**
-     * The number of closed plan requests listed, newest first.
-     */
-    private const RECENT_PLAN_REQUESTS_LIMIT = 5;
-
-    /**
-     * The plan the request form asks for, as the select hands it back.
-     */
-    public string $subscription_plan_id = '';
-
-    public string $reason = '';
 
     /**
      * The plan the change-plan form moves to, as the select hands it back.
@@ -197,7 +181,7 @@ new #[Title('Plan & billing')] class extends Component {
     }
 
     /**
-     * Get the plans in the price list the agency can ask for, by tier.
+     * Get the plans in the price list the agency can move to, by tier.
      *
      * @return Collection<int, SubscriptionPlan>
      */
@@ -212,52 +196,6 @@ new #[Title('Plan & billing')] class extends Component {
             ->orderBy('amount_minor')
             ->orderBy('name')
             ->get();
-    }
-
-    /**
-     * Get the request waiting for the platform's decision, if there is one.
-     */
-    #[Computed]
-    public function pendingPlanRequest(): ?PlanChangeRequest
-    {
-        return PlanChangeRequest::query()->with('plan')->where('pending_for_tenant_id', $this->agency->id)->first();
-    }
-
-    /**
-     * Get the agency's most recently closed plan requests, with their
-     * outcome.
-     *
-     * @return Collection<int, PlanChangeRequest>
-     */
-    #[Computed]
-    public function closedPlanRequests(): Collection
-    {
-        return PlanChangeRequest::query()
-            ->with('plan')
-            ->where('tenant_id', $this->agency->id)
-            ->whereNull('pending_for_tenant_id')
-            ->latest('decided_at')
-            ->latest('id')
-            ->limit(self::RECENT_PLAN_REQUESTS_LIMIT)
-            ->get();
-    }
-
-    /**
-     * Describe what the plan chosen in the form would change: the features
-     * the agency would gain, and the ones it would lose.
-     *
-     * @return array{plan: SubscriptionPlan, adds: list<PlanFeature>, removes: list<PlanFeature>}|null
-     */
-    #[Computed]
-    public function planChange(): ?array
-    {
-        $plan = ctype_digit($this->subscription_plan_id) ? $this->plans->firstWhere('id', (int) $this->subscription_plan_id) : null;
-
-        if (! $plan instanceof SubscriptionPlan) {
-            return null;
-        }
-
-        return ['plan' => $plan, ...$this->featureChangeFor($plan)];
     }
 
     /**
@@ -298,47 +236,6 @@ new #[Title('Plan & billing')] class extends Component {
     public function scheduledPlan(): ?SubscriptionPlan
     {
         return $this->subscription?->scheduled_plan_id === null ? null : $this->subscription->scheduledPlan()->first();
-    }
-
-    /**
-     * Open the form for asking for a plan.
-     */
-    public function openPlanRequest(): void
-    {
-        $this->authorize('create', [PlanChangeRequest::class, $this->agency]);
-
-        $this->resetErrorBag();
-        $this->reset('subscription_plan_id', 'reason');
-
-        Flux::modal('request-plan')->show();
-    }
-
-    /**
-     * Ask the platform to put the agency on the chosen plan.
-     * RequestPlanChangeAction authorizes itself as well.
-     */
-    public function sendPlanRequest(RequestPlanChangeAction $requestPlanChange): void
-    {
-        $request = $requestPlanChange->handle(Auth::user(), $this->agency, $this->only(array_keys($requestPlanChange->rules())));
-
-        $this->reset('subscription_plan_id', 'reason');
-        unset($this->pendingPlanRequest);
-        Flux::modals()->close();
-        Flux::toast(variant: 'success', text: __('You asked for :plan. The platform will put the agency on it or tell you why not.', ['plan' => $request->plan?->name]));
-    }
-
-    /**
-     * Withdraw the request waiting for a decision.
-     */
-    public function withdrawPlanRequest(RequestPlanChangeAction $requestPlanChange): void
-    {
-        $request = $this->pendingPlanRequest ?? abort(404);
-
-        $requestPlanChange->withdraw(Auth::user(), $request);
-
-        unset($this->pendingPlanRequest, $this->closedPlanRequests);
-        Flux::modals()->close();
-        Flux::toast(variant: 'success', text: __('Your plan request was withdrawn.'));
     }
 
     /**
@@ -582,7 +479,7 @@ new #[Title('Plan & billing')] class extends Component {
             @else
                 <div>
                     <flux:heading size="xl">{{ __('No plan') }}</flux:heading>
-                    <flux:text size="sm" class="mt-1">{{ __('Only what every agency has is open to you. Ask the platform to put the agency on a plan.') }}</flux:text>
+                    <flux:text size="sm" class="mt-1">{{ __('Only what every agency has is open to you. Buy a plan to open more.') }}</flux:text>
                 </div>
             @endif
 
@@ -598,27 +495,11 @@ new #[Title('Plan & billing')] class extends Component {
                 </flux:callout>
             @endif
 
-            @if ($this->pendingPlanRequest)
-                <flux:callout icon="clock" :heading="__('You asked for :plan.', ['plan' => $this->pendingPlanRequest->plan?->name])" data-test="pending-plan-request">
-                    <flux:callout.text>{{ __('Sent :date. Waiting for the platform\'s decision.', ['date' => $this->pendingPlanRequest->created_at?->toFormattedDateString()]) }}</flux:callout.text>
-
-                    <x-slot name="actions">
-                        <flux:modal.trigger name="withdraw-plan-request">
-                            <flux:button size="sm" variant="ghost">{{ __('Withdraw') }}</flux:button>
-                        </flux:modal.trigger>
-                    </x-slot>
-                </flux:callout>
-            @elseif ($this->plans->isNotEmpty())
+            @if ($this->plans->isNotEmpty())
                 <div class="flex flex-wrap gap-2">
                     @can('manageBilling', $this->agency)
                         <flux:button size="sm" variant="primary" icon="credit-card" wire:click="openPlanChange" data-test="change-plan-button">
                             {{ $this->subscription ? __('Change plan') : __('Buy a plan') }}
-                        </flux:button>
-                    @endcan
-
-                    @can('create', [\App\Models\PlanChangeRequest::class, $this->agency])
-                        <flux:button size="sm" icon="arrows-right-left" wire:click="openPlanRequest" data-test="ask-for-plan-button">
-                            {{ $this->subscription ? __('Ask to change plan') : __('Ask for a plan') }}
                         </flux:button>
                     @endcan
                 </div>
@@ -659,47 +540,6 @@ new #[Title('Plan & billing')] class extends Component {
             @endforeach
         </flux:card>
     </div>
-
-    @if ($this->closedPlanRequests->isNotEmpty())
-        <section class="flex flex-col gap-4">
-            <flux:heading size="lg" level="2">{{ __('Plan requests') }}</flux:heading>
-
-            <flux:table>
-                <flux:table.columns>
-                    <flux:table.column>{{ __('Asked for') }}</flux:table.column>
-                    <flux:table.column class="max-md:hidden">{{ __('Asked') }}</flux:table.column>
-                    <flux:table.column>{{ __('Outcome') }}</flux:table.column>
-                </flux:table.columns>
-
-                <flux:table.rows>
-                    @foreach ($this->closedPlanRequests as $planRequest)
-                        <flux:table.row :key="$planRequest->id">
-                            <flux:table.cell class="align-top">
-                                <span class="font-medium text-zinc-800 dark:text-white">{{ $planRequest->plan?->name ?? '—' }}</span>
-                                @if ($planRequest->reason)
-                                    <flux:text size="sm" class="mt-1 max-w-md whitespace-normal">{{ $planRequest->reason }}</flux:text>
-                                @endif
-                            </flux:table.cell>
-
-                            <flux:table.cell class="align-top max-md:hidden">{{ $planRequest->created_at?->toFormattedDateString() }}</flux:table.cell>
-
-                            <flux:table.cell class="align-top">
-                                <flux:badge :color="$planRequest->status->color()" size="sm" inset="top bottom">{{ $planRequest->status->label() }}</flux:badge>
-
-                                @if ($planRequest->decided_at)
-                                    <flux:text size="sm" class="mt-1">{{ $planRequest->decided_at->toFormattedDateString() }}</flux:text>
-                                @endif
-
-                                @if ($planRequest->decision_reason)
-                                    <flux:text size="sm" class="mt-1 max-w-sm whitespace-normal">{{ __('Reason: :reason', ['reason' => $planRequest->decision_reason]) }}</flux:text>
-                                @endif
-                            </flux:table.cell>
-                        </flux:table.row>
-                    @endforeach
-                </flux:table.rows>
-            </flux:table>
-        </section>
-    @endif
 
     {{-- Auto-pay: the saved card, and whether new invoices are charged to it --}}
     <flux:card class="flex flex-col gap-4" data-test="auto-pay-card">
@@ -839,37 +679,6 @@ new #[Title('Plan & billing')] class extends Component {
         </flux:table>
     </section>
 
-    <flux:modal name="request-plan" class="md:w-[32rem]">
-        <form wire:submit="sendPlanRequest" class="space-y-6">
-            <div>
-                <flux:heading size="lg">{{ $this->subscription ? __('Ask to change plan') : __('Ask for a plan') }}</flux:heading>
-                <flux:text class="mt-2">{{ __('The platform puts the agency on it, starting the day it approves, or tells you why not.') }}</flux:text>
-            </div>
-
-            <flux:select wire:model.live="subscription_plan_id" :label="__('Plan')" :placeholder="__('Choose a plan…')" required>
-                @foreach ($this->plans as $plan)
-                    <flux:select.option :value="$plan->id" wire:key="plan-{{ $plan->id }}">
-                        {{ $plan->name }} · {{ $plan->tier->label() }} · {{ Money::ofMinor($plan->amount_minor, $plan->currency)->format() }} / {{ mb_strtolower($plan->interval->label()) }}
-                    </flux:select.option>
-                @endforeach
-            </flux:select>
-
-            @if ($this->planChange)
-                <x-tenant.plan-change-preview :adds="$this->planChange['adds']" :removes="$this->planChange['removes']" />
-            @endif
-
-            <flux:textarea wire:model="reason" :label="__('Note to the platform')" :placeholder="__('Optional')" rows="3" />
-
-            <div class="flex justify-end gap-2">
-                <flux:modal.close>
-                    <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
-                </flux:modal.close>
-
-                <flux:button type="submit" variant="primary">{{ __('Send request') }}</flux:button>
-            </div>
-        </form>
-    </flux:modal>
-
     <flux:modal name="change-plan" class="md:w-[32rem]">
         <form wire:submit="changePlan" class="space-y-6">
             <div>
@@ -924,25 +733,6 @@ new #[Title('Plan & billing')] class extends Component {
                 <flux:button type="submit" variant="primary">
                     {{ $this->planQuote && ! $this->planQuote['upgrade'] ? __('Schedule the move') : __('Pay by card') }}
                 </flux:button>
-            </div>
-        </form>
-    </flux:modal>
-
-    <flux:modal name="withdraw-plan-request" class="md:w-[28rem]">
-        <form wire:submit="withdrawPlanRequest" class="space-y-6">
-            <div>
-                <flux:heading size="lg">{{ __('Withdraw your plan request?') }}</flux:heading>
-                <flux:text class="mt-2">{{ __('The platform will not decide on it. You can ask for a plan again afterwards.') }}</flux:text>
-            </div>
-
-            <flux:error name="withdraw" />
-
-            <div class="flex justify-end gap-2">
-                <flux:modal.close>
-                    <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
-                </flux:modal.close>
-
-                <flux:button type="submit" variant="danger">{{ __('Withdraw') }}</flux:button>
             </div>
         </form>
     </flux:modal>

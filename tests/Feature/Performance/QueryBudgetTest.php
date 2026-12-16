@@ -2,7 +2,6 @@
 
 use App\Enums\AuditAction;
 use App\Enums\Role;
-use App\Models\PlanChangeRequest;
 use App\Models\RestoreRequest;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
@@ -88,7 +87,6 @@ test('a console screen runs as many queries for many rows as for a few', functio
         collect()->times($rows, fn () => app(AuditRecorder::class)->recordPlatformEvent(AuditAction::TenantCreated, $actor, Tenant::factory()->create()));
     }],
     'the restore requests' => ['pages::admin.restore-requests.index', fn (int $rows) => RestoreRequest::factory()->count($rows)->create()],
-    'the plan requests' => ['pages::admin.plan-requests.index', fn (int $rows) => PlanChangeRequest::factory()->count($rows)->create()],
     'the price list' => ['pages::admin.plans.index', fn (int $rows) => collect()->times($rows, fn () => Subscription::factory()->create(['subscription_plan_id' => SubscriptionPlan::factory()->create()->id]))],
 ]);
 

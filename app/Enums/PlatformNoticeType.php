@@ -10,6 +10,10 @@ enum PlatformNoticeType: int
 {
     case RestoreRequestGranted = 1;
     case RestoreRequestDeclined = 2;
+    /**
+     * No longer sent, like PlanChangeDeclined: agency admins change plan
+     * themselves (2026-12-16). Kept so older notices still read.
+     */
     case PlanChangeApproved = 3;
     case PlanChangeDeclined = 4;
     case SubscriptionPastDue = 5;

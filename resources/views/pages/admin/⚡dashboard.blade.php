@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\PlanChangeRequestStatus;
 use App\Enums\PlanTier;
 use App\Enums\RestoreRequestStatus;
 use App\Enums\Role;
@@ -8,7 +7,6 @@ use App\Enums\ScheduledJob;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionStatus;
 use App\Enums\TenantStatus;
-use App\Models\PlanChangeRequest;
 use App\Models\PlatformAuditEvent;
 use App\Models\RestoreRequest;
 use App\Models\Subscription;
@@ -225,17 +223,6 @@ new #[Title('Dashboard')] class extends Component {
         $this->authorize('viewAny', RestoreRequest::class);
 
         return RestoreRequest::query()->where('status', RestoreRequestStatus::Pending)->count();
-    }
-
-    /**
-     * Count the agency admins' plan requests waiting for a decision.
-     */
-    #[Computed]
-    public function pendingPlanRequests(): int
-    {
-        $this->authorize('viewAny', PlanChangeRequest::class);
-
-        return PlanChangeRequest::query()->where('status', PlanChangeRequestStatus::Pending)->count();
     }
 
     /**
@@ -621,12 +608,8 @@ new #[Title('Dashboard')] class extends Component {
                 @php($failedSetups = $this->failedSetups)
 
                 <div class="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-700">
-                    @if ($pending->isEmpty() && $suspended->isEmpty() && $failedSetups->isEmpty() && $this->pastDueSubscriptions->isEmpty() && $this->agenciesWithoutAdmin->isEmpty() && $this->pendingRestoreRequests === 0 && $this->pendingPlanRequests === 0)
+                    @if ($pending->isEmpty() && $suspended->isEmpty() && $failedSetups->isEmpty() && $this->pastDueSubscriptions->isEmpty() && $this->agenciesWithoutAdmin->isEmpty() && $this->pendingRestoreRequests === 0)
                         <flux:text class="px-5 py-6">{{ __('Nothing needs a decision right now.') }}</flux:text>
-                    @endif
-
-                    @if ($this->pendingPlanRequests > 0)
-                        <x-attention-row :heading="__('Plan requests')" :title="trans_choice(':count request waiting|:count requests waiting', $this->pendingPlanRequests)" :href="route('admin.plan-requests.index')" :action="__('Decide')" primary />
                     @endif
 
                     @if ($this->pendingRestoreRequests > 0)

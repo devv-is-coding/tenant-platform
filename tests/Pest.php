@@ -13,7 +13,6 @@ use App\Models\Item;
 use App\Models\ItineraryStop;
 use App\Models\Option;
 use App\Models\Payment;
-use App\Models\PlanChangeRequest;
 use App\Models\RestoreRequest;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
@@ -152,7 +151,7 @@ function cleanUpTenancy(): void
     // an SQLite database file that is still open.
     tenancy()->end();
 
-    // A tenant with users, billing history, a restore, plan or transfer request
+    // A tenant with users, billing history, a restore or transfer request
     // cannot be deleted (RESTRICT), so clear those first. Payments reference
     // invoices.
     CustomerTransfer::withTrashed()->forceDelete();
@@ -160,7 +159,6 @@ function cleanUpTenancy(): void
     SubscriptionInvoice::withTrashed()->forceDelete();
     Subscription::withTrashed()->forceDelete();
     RestoreRequest::withTrashed()->forceDelete();
-    PlanChangeRequest::withTrashed()->forceDelete();
     User::withTrashed()->whereNotNull('tenant_id')->forceDelete();
 
     // Drops the tenant databases created during the test, and the storage

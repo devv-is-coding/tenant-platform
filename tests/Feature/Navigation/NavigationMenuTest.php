@@ -7,7 +7,6 @@ use App\Models\Booking;
 use App\Models\ChatRequest;
 use App\Models\CustomerTransfer;
 use App\Models\Item;
-use App\Models\PlanChangeRequest;
 use App\Models\Refund;
 use App\Models\RestoreRequest;
 use App\Models\Tenant;
@@ -55,15 +54,14 @@ test('super admins get every daily destination on the top bar: dashboard, agenci
         ->and($sections[4]['href'])->toBe(route('admin.audit.index'));
 });
 
-test('requests show how many plan and restore requests are waiting, and no count when none are', function () {
+test('requests show how many restore requests are waiting, and no count when none are', function () {
     $superAdmin = User::factory()->superAdmin()->create();
     $requestsCount = fn (): ?int => collect(navigationFor($superAdmin))->firstWhere('label', 'Requests')['count'];
     $none = $requestsCount();
-    PlanChangeRequest::factory()->create();
     RestoreRequest::factory()->count(2)->create();
     RestoreRequest::factory()->declined()->create();
 
-    expect([$none, $requestsCount()])->toBe([0, 3]);
+    expect([$none, $requestsCount()])->toBe([0, 2]);
 });
 
 test('agencies stay marked current on an agency\'s own page, which no link points at', function () {
@@ -75,7 +73,7 @@ test('agencies stay marked current on an agency\'s own page, which no link point
     expect($agencies['current'])->toBeTrue();
 });
 
-test('super admins get the dashboard, audit log, agency directory, onboarding, restore and plan requests, plans and overdue invoices, not the customer dashboard', function () {
+test('super admins get the dashboard, audit log, agency directory, onboarding, restore requests, plans and overdue invoices, not the customer dashboard', function () {
     $sections = navigationFor(User::factory()->superAdmin()->create());
 
     expect(navigationHrefs($sections))
@@ -84,7 +82,6 @@ test('super admins get the dashboard, audit log, agency directory, onboarding, r
         ->toContain(route('admin.tenants.index'))
         ->toContain(route('admin.tenants.create'))
         ->toContain(route('admin.restore-requests.index'))
-        ->toContain(route('admin.plan-requests.index'))
         ->toContain(route('admin.plans.index'))
         ->toContain(route('admin.invoices.overdue'));
 });
@@ -98,7 +95,6 @@ test('every other central role never gets the console', function (Role $role) {
         ->not->toContain(route('admin.tenants.index'))
         ->not->toContain(route('admin.tenants.create'))
         ->not->toContain(route('admin.restore-requests.index'))
-        ->not->toContain(route('admin.plan-requests.index'))
         ->not->toContain(route('admin.plans.index'))
         ->not->toContain(route('admin.invoices.overdue'));
 })->with([
