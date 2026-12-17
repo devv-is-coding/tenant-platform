@@ -37,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Filesystem\FilesystemManager;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -83,10 +84,20 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configureStorageDrivers();
         $this->configureCentralAuthModels();
+        $this->configureNobodyGuard();
         $this->configureMorphMap();
         $this->configurePlanFeatureGates();
         $this->configureComponentCompilation();
         $this->configureApiRateLimiting();
+    }
+
+    /**
+     * The guard nobody is signed in to (config/auth.php), for running a
+     * scheduled job by hand as the scheduler would (ScheduledJobRunner).
+     */
+    protected function configureNobodyGuard(): void
+    {
+        Auth::viaRequest('nobody', fn (): null => null);
     }
 
     /**

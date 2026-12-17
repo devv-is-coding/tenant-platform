@@ -4,22 +4,25 @@ use App\Enums\PlanTier;
 use App\Enums\RestoreRequestStatus;
 use App\Enums\Role;
 use App\Enums\ScheduledJob;
+use App\Enums\ScheduledJobMode;
+use App\Enums\ScheduledJobTrigger;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionStatus;
 use App\Enums\TenantStatus;
 use App\Models\PlatformAuditEvent;
 use App\Models\RestoreRequest;
+use App\Models\ScheduledJobRun;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPayment;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Scheduling\ScheduledJobRunner;
 use App\ValueObjects\Money;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -63,11 +66,32 @@ new #[Title('Dashboard')] class extends Component {
     public ?string $running_job = null;
 
     /**
+     * Whether the scheduled jobs run automatically, as the switch shows it.
+     */
+    public bool $automatic = false;
+
+    /**
      * Mount the component.
      */
-    public function mount(): void
+    public function mount(ScheduledJobRunner $runner): void
     {
         $this->authorize('viewAny', Tenant::class);
+
+        $this->automatic = $runner->mode() === ScheduledJobMode::Automatic;
+    }
+
+    /**
+     * Switch the scheduled jobs between running by hand and automatically.
+     */
+    public function updatedAutomatic(bool $automatic, ScheduledJobRunner $runner): void
+    {
+        $this->authorize('runScheduledJobs', Tenant::class);
+
+        $runner->setMode($automatic ? ScheduledJobMode::Automatic : ScheduledJobMode::Manual, Auth::user());
+
+        Flux::toast(variant: 'success', text: $automatic
+            ? __('Scheduled jobs now run automatically, whenever the scheduler or the daily ping wakes the app.')
+            : __('Scheduled jobs now run only when you press Run now.'));
     }
 
     /**
@@ -76,6 +100,7 @@ new #[Title('Dashboard')] class extends Component {
     public function confirmRunJob(string $job): void
     {
         $this->authorize('runScheduledJobs', Tenant::class);
+        $this->ensureManual();
 
         $this->running_job = $this->scheduledJob($job)->value;
 
@@ -89,22 +114,53 @@ new #[Title('Dashboard')] class extends Component {
      * Authorized here because Livewire's update requests do not re-run the
      * console's route middleware.
      */
-    public function runJob(): void
+    public function runJob(ScheduledJobRunner $runner): void
     {
         $this->authorize('runScheduledJobs', Tenant::class);
+        $this->ensureManual();
 
         $job = $this->scheduledJob((string) $this->running_job);
-        $exitCode = Artisan::call($job->value);
-        $summary = Str::squish(Str::after(Artisan::output(), 'INFO'));
+        $run = $runner->run($job, ScheduledJobTrigger::Manual, Auth::user());
 
         $this->reset('running_job');
+        unset($this->lastRuns);
         Flux::modals()->close();
         Flux::toast(
-            variant: $exitCode === 0 ? 'success' : 'danger',
-            text: $exitCode === 0
-                ? __(':job ran. :summary', ['job' => $job->label(), 'summary' => $summary])
-                : __(':job failed. :summary', ['job' => $job->label(), 'summary' => $summary]),
+            variant: $run->succeeded() ? 'success' : 'danger',
+            text: $run->succeeded()
+                ? __(':job ran. :summary', ['job' => $job->label(), 'summary' => $run->summary])
+                : __(':job failed. :summary', ['job' => $job->label(), 'summary' => $run->summary]),
         );
+    }
+
+    /**
+     * Get each scheduled job's latest run, keyed by its command.
+     *
+     * @return \Illuminate\Support\Collection<string, ScheduledJobRun>
+     */
+    #[Computed]
+    public function lastRuns(): \Illuminate\Support\Collection
+    {
+        return ScheduledJobRun::query()->get()->keyBy(fn (ScheduledJobRun $run): string => $run->command->value);
+    }
+
+    /**
+     * Determine if the daily ping is set up, so Automatic does something while
+     * the hosting's scheduler is off.
+     */
+    #[Computed]
+    public function pingConfigured(): bool
+    {
+        return (string) config('services.scheduled_jobs.ping_token') !== '';
+    }
+
+    /**
+     * Refuse running a job by hand while the jobs run automatically: the
+     * switch hides Run now then.
+     */
+    private function ensureManual(): void
+    {
+        abort_if(app(ScheduledJobRunner::class)->mode() === ScheduledJobMode::Automatic, 409);
     }
 
     /**
@@ -801,22 +857,50 @@ new #[Title('Dashboard')] class extends Component {
         </section>
     @endif
 
-    {{-- Scheduled jobs, to run by hand when the scheduler is off --}}
-    <flux:card class="flex flex-col p-0!">
-        <div class="border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">
-            <flux:heading size="lg" level="2">{{ __('Scheduled jobs') }}</flux:heading>
-            <flux:text size="sm" class="mt-1">{{ __('The scheduler runs these on its own. Run one now by hand when it is off, or to see its effect at once.') }}</flux:text>
+    {{-- Scheduled jobs: run by hand, or automatically whenever the app is woken --}}
+    <flux:card class="flex flex-col p-0!" data-test="scheduled-jobs">
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-200 px-5 py-4 dark:border-zinc-700">
+            <div class="min-w-0">
+                <flux:heading size="lg" level="2">{{ __('Scheduled jobs') }}</flux:heading>
+                <flux:text size="sm" class="mt-1">
+                    {{ $automatic
+                        ? __('Each job runs when it is due, whenever the scheduler or the daily ping wakes the app.')
+                        : __('Nothing runs on its own: press Run now when a job should run.') }}
+                </flux:text>
+            </div>
+
+            <flux:switch wire:model.live="automatic" :label="__('Run automatically')" align="left" data-test="scheduled-jobs-switch" />
         </div>
+
+        @if ($automatic && ! $this->pingConfigured)
+            <flux:callout variant="warning" icon="exclamation-triangle" class="mx-5 mt-4" :heading="__('The daily ping is not set up.')" data-test="ping-missing">
+                <flux:callout.text>{{ __('Jobs run only while the hosting\'s scheduler is on. Set SCHEDULED_JOBS_PING_TOKEN and a daily cron ping, or switch back to running them by hand.') }}</flux:callout.text>
+            </flux:callout>
+        @endif
 
         <ul class="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-700">
             @foreach (ScheduledJob::cases() as $job)
+                @php($lastRun = $this->lastRuns->get($job->value))
+
                 <li wire:key="job-{{ $job->value }}" class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                     <div class="min-w-0">
                         <span class="font-semibold text-zinc-800 dark:text-white">{{ $job->label() }}</span>
                         <flux:text size="sm">{{ $job->description() }} · {{ $job->frequency() }}</flux:text>
+                        <flux:text size="sm" class="mt-1" data-test="last-run-{{ $job->value }}">
+                            @if ($lastRun)
+                                @if (! $lastRun->succeeded())
+                                    <flux:badge size="sm" color="red" inset="top bottom">{{ __('Failed') }}</flux:badge>
+                                @endif
+                                {{ __('Last ran :when, :trigger: :summary', ['when' => $lastRun->finished_at->diffForHumans(), 'trigger' => $lastRun->trigger->label(), 'summary' => $lastRun->summary ?: '—']) }}
+                            @else
+                                {{ __('Never run yet.') }}
+                            @endif
+                        </flux:text>
                     </div>
 
-                    <flux:button size="sm" icon="play" wire:click="confirmRunJob('{{ $job->value }}')">{{ __('Run now') }}</flux:button>
+                    @unless ($automatic)
+                        <flux:button size="sm" icon="play" wire:click="confirmRunJob('{{ $job->value }}')">{{ __('Run now') }}</flux:button>
+                    @endunless
                 </li>
             @endforeach
         </ul>

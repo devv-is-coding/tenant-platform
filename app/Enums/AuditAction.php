@@ -83,6 +83,7 @@ enum AuditAction: string
     case PlanUpdated = 'plan.updated';
     case PlanDeleted = 'plan.deleted';
     case PlanFeatureMoved = 'plan_feature.moved';
+    case ScheduledJobsModeChanged = 'scheduled_jobs.mode_changed';
 
     /**
      * The four plan request events are no longer recorded: agency admins

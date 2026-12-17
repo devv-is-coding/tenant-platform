@@ -46,4 +46,11 @@ return [
         ],
     ],
 
+    // The secret a free cron service sends to wake the app and run the
+    // scheduled jobs that are due (ScheduledJobsPingController). Unset, the
+    // ping is off.
+    'scheduled_jobs' => [
+        'ping_token' => env('SCHEDULED_JOBS_PING_TOKEN'),
+    ],
+
 ];

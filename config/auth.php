@@ -42,6 +42,13 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        // Nobody is ever signed in to it: a scheduled job run from the super
+        // admin's dashboard runs under it, as it would on the scheduler
+        // (ScheduledJobRunner). Its driver is registered in AppServiceProvider.
+        'nobody' => [
+            'driver' => 'nobody',
+        ],
     ],
 
     /*
