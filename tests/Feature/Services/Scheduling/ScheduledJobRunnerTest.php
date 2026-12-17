@@ -48,3 +48,20 @@ test('a run is kept as its job\'s latest, replacing the one before, with who ran
         ->toBe([ScheduledJobTrigger::Manual, $superAdmin->id, 0, 'Soft-deleted 0 audit event(s); deleted 0 for good.'])
         ->and([$latest->id, $latest->trigger, $latest->ran_by])->toBe([$first->id, ScheduledJobTrigger::Automatic, null]);
 });
+
+test('a run inside a worker started with --quiet still records what the job did, and leaves the worker quiet', function () {
+    // What Symfony Console does for a process started with --quiet: every later command call inherits it.
+    putenv('SHELL_VERBOSITY=-1');
+    $_ENV['SHELL_VERBOSITY'] = $_SERVER['SHELL_VERBOSITY'] = -1;
+
+    try {
+        app(ScheduledJobRunner::class)->run(ScheduledJob::PruneAuditEvents, ScheduledJobTrigger::Automatic);
+        $verbosityAfterwards = getenv('SHELL_VERBOSITY');
+    } finally {
+        putenv('SHELL_VERBOSITY');
+        unset($_ENV['SHELL_VERBOSITY'], $_SERVER['SHELL_VERBOSITY']);
+    }
+
+    expect(ScheduledJobRun::query()->sole()->summary)->toBe('Soft-deleted 0 audit event(s); deleted 0 for good.')
+        ->and($verbosityAfterwards)->toBe('-1');
+});
