@@ -4,20 +4,23 @@ use App\Enums\AuditAction;
 use App\Enums\PlanTier;
 use App\Enums\Role;
 use App\Enums\ScheduledJob;
+use App\Enums\ScheduledJobMode;
+use App\Enums\ScheduledJobTrigger;
 use App\Enums\SubscriptionStatus;
 use App\Enums\TenantStatus;
 use App\Models\PlatformAuditEvent;
+use App\Models\ScheduledJobRun;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPayment;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Audit\AuditRecorder;
+use App\Services\Scheduling\ScheduledJobRunner;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Stancl\Tenancy\Events\TenantCreated;
@@ -215,15 +218,42 @@ test('only a super admin may run the scheduled jobs', function () {
         ->and(User::factory()->role(Role::Admin)->for(Tenant::factory())->create()->can('runScheduledJobs', Tenant::class))->toBeFalse();
 });
 
-test('every command the scheduler runs has a button on the dashboard', function () {
+test('the scheduler runs nothing itself but wakes the runner every minute, which queues the jobs that are due', function () {
     // Running any command boots the console kernel, which loads routes/console.php.
     Artisan::call('schedule:list');
 
     $scheduled = collect(app(Schedule::class)->events())
-        ->map(fn (ScheduledEvent $event): string => Str::afterLast((string) $event->command, ' '))
-        ->sort()->values()->all();
+        ->map(fn (ScheduledEvent $event): array => [$event->description, $event->expression])
+        ->all();
 
-    expect($scheduled)->toBe(collect(ScheduledJob::cases())->map(fn (ScheduledJob $job): string => $job->value)->sort()->values()->all());
+    expect($scheduled)->toBe([['scheduled-jobs:queue-due', '* * * * *']]);
+});
+
+test('the super admin switches the jobs to run automatically, which hides Run now, and back to running by hand', function () {
+    $dashboard = adminDashboard()
+        ->assertSet('automatic', false)
+        ->assertSee('Run now')
+        ->set('automatic', true)
+        ->assertDontSee('Run now')
+        ->assertSee('The daily ping is not set up.');
+
+    expect(app(ScheduledJobRunner::class)->mode())->toBe(ScheduledJobMode::Automatic)
+        ->and(PlatformAuditEvent::query()->where('action', AuditAction::ScheduledJobsModeChanged)->sole()->description)->toBe('Scheduled jobs now run automatically.');
+
+    $dashboard->call('confirmRunJob', ScheduledJob::PruneAuditEvents->value)->assertStatus(409);
+
+    adminDashboard()->assertSet('automatic', true)->set('automatic', false)->assertSee('Run now');
+    expect(app(ScheduledJobRunner::class)->mode())->toBe(ScheduledJobMode::Manual);
+});
+
+test('each job shows when it last ran, how, and what it did', function () {
+    ScheduledJobRun::factory()->create(['command' => ScheduledJob::IssueSubscriptionInvoices, 'trigger' => ScheduledJobTrigger::Manual, 'summary' => 'Issued 2 invoice(s).', 'finished_at' => now()->subHour()]);
+    ScheduledJobRun::factory()->create(['command' => ScheduledJob::ChargeInvoicesAutomatically, 'exit_code' => 1, 'summary' => 'Stripe refused.', 'finished_at' => now()->subMinutes(5)]);
+
+    adminDashboard()
+        ->assertSee('Last ran 1 hour ago, by hand: Issued 2 invoice(s).')
+        ->assertSee(['Failed', 'Last ran 5 minutes ago, automatically: Stripe refused.'])
+        ->assertSee('Never run yet.');
 });
 
 test('the dashboard component refuses non-super-admins without the admin middleware', function () {

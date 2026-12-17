@@ -2,10 +2,13 @@
 
 namespace App\Enums;
 
+use Carbon\CarbonInterface;
+
 /**
- * The platform's scheduled jobs (routes/console.php), each backed by its
- * Artisan command. The super admin's dashboard runs them by hand, for when the
- * scheduler is off, and only these: a value that is not a case is never run.
+ * The platform's scheduled jobs, each backed by its Artisan command, and only
+ * these: a value that is not a case is never run. ScheduledJobRunner runs them,
+ * by hand from the super admin's dashboard, or automatically when the
+ * scheduler (routes/console.php) or the daily ping wakes the app.
  */
 enum ScheduledJob: string
 {
@@ -44,7 +47,20 @@ enum ScheduledJob: string
     }
 
     /**
-     * Get how often the scheduler runs the job.
+     * Determine if the job is due to run automatically, given when it last
+     * finished: one that runs every minute always is; a daily one is once
+     * per day, from midnight in the app's time zone.
+     */
+    public function isDue(?CarbonInterface $lastFinishedAt, CarbonInterface $now): bool
+    {
+        return match ($this) {
+            self::ReleaseExpiredBookings => true,
+            default => $lastFinishedAt === null || $lastFinishedAt->lt($now->copy()->startOfDay()),
+        };
+    }
+
+    /**
+     * Get how often the job runs automatically.
      */
     public function frequency(): string
     {

@@ -1,10 +1,12 @@
 <?php
 
+use App\Enums\BillingInterval;
 use App\Enums\PlanTier;
 use App\Enums\Role;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
+use App\Models\SubscriptionPayment;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\User;
@@ -70,6 +72,52 @@ test('an upgrade costs the new plan less what the unused days of the current one
     'not paid' => [0, 0],
 ]);
 
+test('within five days of paying for the period in full, a move up costs only the difference and finishes the period', function (int $paidMinor, string $paidOn, int $creditMinor, bool $keepsPeriod) {
+    travelTo('2026-11-21 10:00:00');
+    $tenant = tenantOnDomain();
+    $invoice = onBasicForNovember($tenant, $paidMinor)->invoices()->sole();
+    SubscriptionPayment::factory()->for($invoice, 'invoice')->create(['amount_minor' => $paidMinor, 'paid_at' => $paidOn.' 09:00:00']);
+    $advanced = SubscriptionPlan::factory()->create(['tier' => PlanTier::Advanced, 'amount_minor' => 200000]);
+
+    $quote = app(PlatformCheckout::class)->quote($tenant, $advanced, today());
+
+    expect([$quote['credit']->minor, $quote['amount']->minor, $quote['keeps_period']])->toBe([$creditMinor, 200000 - $creditMinor, $keepsPeriod]);
+})->with([
+    'paid today' => [100000, '2026-11-21', 100000, true],
+    'paid five days ago' => [100000, '2026-11-16', 100000, true],
+    'paid six days ago: the unused days' => [100000, '2026-11-15', 33333, false],
+    'half paid today: the unused days' => [50000, '2026-11-21', 16666, false],
+]);
+
+test('a plan billed at another interval cannot finish the period, so it gets the unused days only', function () {
+    travelTo('2026-11-21 10:00:00');
+    $tenant = tenantOnDomain();
+    $invoice = onBasicForNovember($tenant, 100000)->invoices()->sole();
+    SubscriptionPayment::factory()->for($invoice, 'invoice')->create(['paid_at' => '2026-11-21 09:00:00']);
+    $annual = SubscriptionPlan::factory()->create(['tier' => PlanTier::Advanced, 'amount_minor' => 2000000, 'interval' => BillingInterval::Annual]);
+
+    $quote = app(PlatformCheckout::class)->quote($tenant, $annual, today());
+
+    expect([$quote['credit']->minor, $quote['keeps_period']])->toBe([33333, false]);
+});
+
+test('a period bought for the difference counts in full: the credit carried onto it as well as the money', function (string $today, int $creditMinor, bool $keepsPeriod) {
+    travelTo($today.' 10:00:00');
+    $tenant = tenantOnDomain();
+    $subscription = onBasicForNovember($tenant, 100000, PlanTier::Advanced);
+    $invoice = $subscription->invoices()->sole();
+    $invoice->update(['credit_minor' => 100000]);
+    SubscriptionPayment::factory()->for($invoice, 'invoice')->create(['paid_at' => '2026-11-20 09:00:00']);
+    $pro = SubscriptionPlan::factory()->create(['tier' => PlanTier::Pro, 'amount_minor' => 300000]);
+
+    $quote = app(PlatformCheckout::class)->quote($tenant, $pro, today());
+
+    expect([$quote['credit']->minor, $quote['amount']->minor, $quote['keeps_period']])->toBe([$creditMinor, 300000 - $creditMinor, $keepsPeriod]);
+})->with([
+    'within five days' => ['2026-11-21', 200000, true],
+    'after five days, 5 of 30 days unused' => ['2026-11-26', 33333, false],
+]);
+
 test('a move down, or across at the same tier, is not sold: it waits for the paid period to end', function (PlanTier $current, PlanTier $chosen) {
     travelTo('2026-11-21 10:00:00');
     $tenant = tenantOnDomain();
@@ -108,6 +156,7 @@ test('buying a plan opens a Stripe Checkout payment for its price, as the agency
             'subscription_plan_id' => (string) $plan->id,
             'amount_minor' => '200000',
             'credit_minor' => '0',
+            'keeps_period' => '0',
             'admin_id' => (string) $admin->id,
         ])
         ->and($calls['POST /v1/checkout/sessions'][3])->toBe("checkout:plan:{$tenant->id}:{$plan->id}:2026-11-21:200000");

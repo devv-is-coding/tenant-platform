@@ -26,7 +26,8 @@ class RecordPlatformCheckoutAction
      * Write what a completed platform Checkout session paid for (TA-27).
      *
      * A plan bought: the agency is put on it through StartSubscriptionAction,
-     * starting today, and the new period's invoice is issued at the price the
+     * starting today (finishing the paid period when it was bought for the
+     * difference, `keeps_period`), and the period's invoice is issued at the price the
      * Admin was quoted, the credit for the old plan's unused days shown on it,
      * then settled by the card payment. An invoice paid: the payment is
      * recorded against it, and settling the last overdue invoice moves a
@@ -93,9 +94,10 @@ class RecordPlatformCheckoutAction
         }
 
         $creditMinor = is_numeric($metadata['credit_minor'] ?? null) ? (int) $metadata['credit_minor'] : 0;
+        $keepsPeriod = ($metadata['keeps_period'] ?? null) === '1';
 
-        return $tenant->getConnection()->transaction(function () use ($tenant, $admin, $plan, $metadata, $creditMinor, $paid, $key, $paymentIntentId): bool {
-            $subscription = $this->startSubscription->handle($admin, $tenant, ['subscription_plan_id' => $plan->id]);
+        return $tenant->getConnection()->transaction(function () use ($tenant, $admin, $plan, $metadata, $creditMinor, $keepsPeriod, $paid, $key, $paymentIntentId): bool {
+            $subscription = $this->startSubscription->handle($admin, $tenant, ['subscription_plan_id' => $plan->id], $keepsPeriod);
 
             $invoice = $subscription->invoices()->create([
                 'tenant_id' => $tenant->id,

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ScheduledJobsPingController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Middleware\VerifyStripeWebhookSignature;
 use Illuminate\Support\Facades\Route;
@@ -15,3 +16,13 @@ Route::domain((string) parse_url((string) config('app.url'), PHP_URL_HOST))
     ->post('stripe/webhook', StripeWebhookController::class)
     ->middleware(VerifyStripeWebhookSignature::class)
     ->name('cashier.webhook');
+
+/*
+| The daily ping that wakes the app and queues the scheduled jobs that are due,
+| while the hosting's scheduler is off (ScheduledJobsPingController). On the
+| platform's domain only, and throttled.
+*/
+Route::domain((string) parse_url((string) config('app.url'), PHP_URL_HOST))
+    ->post('scheduled-jobs/ping', ScheduledJobsPingController::class)
+    ->middleware('throttle:10,1')
+    ->name('scheduled-jobs.ping');

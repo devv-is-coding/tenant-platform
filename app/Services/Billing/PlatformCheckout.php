@@ -24,8 +24,12 @@ use Stripe\StripeClient;
  * record, and the webhook writes what was paid (RecordPlatformCheckoutAction).
  *
  * Two things are sold. **A move up** (or onto a plan, with none) starts at
- * once, at the new plan's price less the unused, already paid days of the
- * current one (decided 2026-11-22). **What an invoice still owes.** A move
+ * once. Within FULL_CREDIT_DAYS of paying for the current period, it costs
+ * only the difference: the new plan's price less all that was paid for the
+ * period, which the new plan then finishes (decided 2026-12-16). After that,
+ * it costs the new plan's price less the unused, already paid days of the
+ * current one, for a fresh period (decided 2026-11-22). **What an invoice
+ * still owes.** A move
  * down, or across at the same tier, is not sold: it waits for the paid period
  * to end (SchedulePlanChangeAction).
  *
@@ -51,6 +55,12 @@ class PlatformCheckout
     public const PURPOSE_CARD = 'platform_card';
 
     /**
+     * The days after paying for a period in which a move up costs only the
+     * difference between the two plans' prices.
+     */
+    public const FULL_CREDIT_DAYS = 5;
+
+    /**
      * Determine if moving the agency from its live plan to this one is a move
      * up, paid for and started at once.
      */
@@ -60,10 +70,13 @@ class PlatformCheckout
     }
 
     /**
-     * Price a move up onto the plan today: its price less the credit for the
-     * live plan's unused, paid days.
+     * Price a move up onto the plan today: its price less the credit for what
+     * was paid on the live plan. Within FULL_CREDIT_DAYS of paying for the
+     * period, the credit is all of it and the new plan keeps the period
+     * (`keeps_period`); otherwise it is the unused days' worth, and a fresh
+     * period starts today.
      *
-     * @return array{amount: Money, credit: Money}
+     * @return array{amount: Money, credit: Money, keeps_period: bool}
      *
      * @throws ValidationException for a plan that is not a move up, or one that leaves nothing to pay
      */
@@ -75,9 +88,13 @@ class PlatformCheckout
             throw ValidationException::withMessages(['plan' => __(':plan is not a move up, so it starts when the paid period ends.', ['plan' => $plan->name])]);
         }
 
-        $creditMinor = $live !== null && $live->currency === $plan->currency
-            ? min($live->unusedCreditMinor($today), $plan->amount_minor)
-            : 0;
+        $keepsPeriod = $live !== null && self::paysTheDifference($live, $plan, $today);
+
+        $creditMinor = match (true) {
+            $live === null || $live->currency !== $plan->currency => 0,
+            $keepsPeriod => min($live->paidForPeriodMinor(), $plan->amount_minor),
+            default => min($live->unusedCreditMinor($today), $plan->amount_minor),
+        };
 
         if ($plan->amount_minor - $creditMinor <= 0) {
             throw ValidationException::withMessages(['plan' => __('There is nothing left to pay for :plan. Ask the platform to make the move.', ['plan' => $plan->name])]);
@@ -86,7 +103,25 @@ class PlatformCheckout
         return [
             'amount' => Money::ofMinor($plan->amount_minor - $creditMinor, $plan->currency),
             'credit' => Money::ofMinor($creditMinor, $plan->currency),
+            'keeps_period' => $keepsPeriod,
         ];
+    }
+
+    /**
+     * Determine if a move up from the live plan today costs only the
+     * difference: the period was paid in full no more than FULL_CREDIT_DAYS
+     * ago, is still running, and the new plan bills in the same currency and
+     * at the same interval, so it can finish the period.
+     */
+    public static function paysTheDifference(Subscription $live, SubscriptionPlan $plan, CarbonInterface $today): bool
+    {
+        if ($live->currency !== $plan->currency || $live->interval !== $plan->interval || $today->gt($live->current_period_end_on)) {
+            return false;
+        }
+
+        $paidOn = $live->periodPaidInFullOn();
+
+        return $paidOn !== null && $today->copy()->startOfDay()->lte($paidOn->copy()->addDays(self::FULL_CREDIT_DAYS));
     }
 
     /**
@@ -105,7 +140,7 @@ class PlatformCheckout
         }
 
         $today = today();
-        ['amount' => $amount, 'credit' => $credit] = $this->quote($tenant, $plan, $today);
+        ['amount' => $amount, 'credit' => $credit, 'keeps_period' => $keepsPeriod] = $this->quote($tenant, $plan, $today);
 
         return $this->session($tenant, $admin, $amount, $plan->name, [
             'purpose' => self::PURPOSE_PLAN,
@@ -113,6 +148,7 @@ class PlatformCheckout
             'subscription_plan_id' => (string) $plan->id,
             'amount_minor' => (string) $amount->minor,
             'credit_minor' => (string) $credit->minor,
+            'keeps_period' => $keepsPeriod ? '1' : '0',
             'admin_id' => (string) $admin->id,
         ], "plan:{$tenant->id}:{$plan->id}:{$today->toDateString()}:{$amount->minor}");
     }

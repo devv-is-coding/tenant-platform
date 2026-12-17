@@ -36,19 +36,28 @@ class StartSubscriptionAction
      * Admin buying it (TA-27); none when the billing run applies a change
      * scheduled by someone since gone.
      *
+     * A new period starts today, unless the plan is to finish the one already
+     * paid for (`$keepPeriod`): a move up bought for the difference within
+     * PlatformCheckout::FULL_CREDIT_DAYS of paying. It then keeps the
+     * period's dates and renewal day, as long as the plan it replaces bills
+     * at the same interval and the period is still running.
+     *
      * @param  array<string, mixed>  $input
      */
-    public function handle(?User $actor, Tenant $tenant, array $input): Subscription
+    public function handle(?User $actor, Tenant $tenant, array $input, bool $keepPeriod = false): Subscription
     {
         $validated = Validator::make($input, $this->rules(), $this->messages())->validate();
 
         $plan = SubscriptionPlan::query()->whereKey($validated['subscription_plan_id'])->firstOrFail();
 
-        return $tenant->getConnection()->transaction(function () use ($actor, $tenant, $plan): Subscription {
+        return $tenant->getConnection()->transaction(function () use ($actor, $tenant, $plan, $keepPeriod): Subscription {
             $locked = Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
             $today = today();
 
             $previous = Subscription::query()->where('active_for_tenant_id', $locked->id)->first();
+            $period = $keepPeriod && $previous !== null && $previous->interval === $plan->interval && $previous->next_billing_on !== null && $today->lte($previous->current_period_end_on)
+                ? ['current_period_start_on' => $previous->current_period_start_on, 'current_period_end_on' => $previous->current_period_end_on, 'next_billing_on' => $previous->next_billing_on]
+                : ['current_period_start_on' => $today, 'current_period_end_on' => $plan->interval->advance($today)->subDay(), 'next_billing_on' => $plan->interval->advance($today)];
 
             $previous?->update([
                 'active_for_tenant_id' => null,
@@ -71,9 +80,7 @@ class StartSubscriptionAction
                     'interval' => $plan->interval,
                     'status' => SubscriptionStatus::Active,
                     'starts_on' => $today,
-                    'current_period_start_on' => $today,
-                    'current_period_end_on' => $plan->interval->advance($today)->subDay(),
-                    'next_billing_on' => $plan->interval->advance($today),
+                    ...$period,
                     'created_by' => $actor?->id,
                 ]);
             } catch (UniqueConstraintViolationException) {

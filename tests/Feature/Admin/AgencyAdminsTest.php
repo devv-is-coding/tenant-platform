@@ -65,10 +65,13 @@ test('a super admin promotes one of the agency\'s managers or staff to admin', f
     $tenant = Tenant::factory()->create();
     $promoted = User::factory()->role($role)->for($tenant)->create();
 
+    // "Person" starts on its placeholder (''), and the browser sends the
+    // chosen person as text.
     agencyAdminsPage($tenant)
         ->call('openAssignAdmin')
+        ->assertSet('user_id', '', true)
         ->set('assign_mode', 'promote')
-        ->set('user_id', $promoted->id)
+        ->set('user_id', (string) $promoted->id)
         ->call('assignAdmin')
         ->assertHasNoErrors();
 

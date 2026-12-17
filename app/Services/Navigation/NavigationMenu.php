@@ -6,7 +6,6 @@ use App\Enums\BookingApprovalStatus;
 use App\Enums\ChatRequestStatus;
 use App\Enums\CustomerTransferStatus;
 use App\Enums\ItemStatus;
-use App\Enums\PlanChangeRequestStatus;
 use App\Enums\PlanFeature;
 use App\Enums\RefundStatus;
 use App\Enums\RestoreRequestStatus;
@@ -17,7 +16,6 @@ use App\Models\CheckIn;
 use App\Models\CustomerTransfer;
 use App\Models\Item;
 use App\Models\Payment;
-use App\Models\PlanChangeRequest;
 use App\Models\Refund;
 use App\Models\RestoreRequest;
 use App\Models\Review;
@@ -415,13 +413,6 @@ class NavigationMenu
             $this->dropdown(__('Requests'), 'inbox-arrow-down', [
                 $this->group(null, [
                     $this->link(
-                        __('Plan requests'),
-                        __('Plans agency admins are asking to be put on.'),
-                        route('admin.plan-requests.index'),
-                        'arrows-right-left',
-                        'admin.plan-requests.index',
-                    ),
-                    $this->link(
                         __('Restore requests'),
                         __('Deleted records agency admins want back.'),
                         route('admin.restore-requests.index'),
@@ -435,13 +426,12 @@ class NavigationMenu
     }
 
     /**
-     * Count the plan and restore requests still waiting for the platform's
-     * decision, shown beside Requests.
+     * Count the restore requests still waiting for the platform's decision,
+     * shown beside Requests.
      */
     private function pendingRequestCount(): int
     {
-        return PlanChangeRequest::query()->where('status', PlanChangeRequestStatus::Pending)->count()
-            + RestoreRequest::query()->where('status', RestoreRequestStatus::Pending)->count();
+        return RestoreRequest::query()->where('status', RestoreRequestStatus::Pending)->count();
     }
 
     /**

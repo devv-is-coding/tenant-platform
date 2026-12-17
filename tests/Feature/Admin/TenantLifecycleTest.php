@@ -194,11 +194,15 @@ test('pausing records the agency admin who asked, with the reason, in both logs'
     $tenant = Tenant::factory()->create();
     $admin = User::factory()->role(Role::Admin)->for($tenant)->create();
 
+    // "Requested by" starts on its placeholder (''), and the browser sends the
+    // chosen admin as text.
     lifecyclePage($tenant, $superAdmin)
+        ->assertSet('requested_by', '', true)
         ->set('status_reason', 'Agency-requested seasonal hiatus until 2027-05-01.')
-        ->set('requested_by', $admin->id)
+        ->set('requested_by', (string) $admin->id)
         ->call('changeStatus', TenantStatus::Paused->value)
-        ->assertHasNoErrors();
+        ->assertHasNoErrors()
+        ->assertSet('requested_by', '', true);
 
     expect($tenant->fresh()?->status)->toBe(TenantStatus::Paused);
 

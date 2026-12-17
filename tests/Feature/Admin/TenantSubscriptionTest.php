@@ -31,6 +31,22 @@ function subscriptionPage(Tenant $tenant, User $superAdmin): Testable
     return Livewire::actingAs($superAdmin)->test('pages::admin.tenants.show', ['tenant' => $tenant]);
 }
 
+test('the plan select starts on its placeholder, and the plan the browser sends as text starts the subscription', function () {
+    $superAdmin = User::factory()->superAdmin()->create();
+    $tenant = Tenant::factory()->create();
+    $plan = SubscriptionPlan::factory()->create();
+
+    // '' matches the placeholder option. A null would leave the browser
+    // showing the first plan as picked while none is.
+    subscriptionPage($tenant, $superAdmin)
+        ->assertSet('subscription_plan_id', '', true)
+        ->set('subscription_plan_id', (string) $plan->id)
+        ->call('startSubscription')
+        ->assertHasNoErrors();
+
+    expect(Subscription::sole()->subscription_plan_id)->toBe($plan->id);
+});
+
 test('starting an agency\'s first subscription snapshots the chosen plan and records it', function () {
     travelTo('2026-10-10 09:30:00');
     $superAdmin = User::factory()->superAdmin()->create();
@@ -41,7 +57,7 @@ test('starting an agency\'s first subscription snapshots the chosen plan and rec
         ->set('subscription_plan_id', $plan->id)
         ->call('startSubscription')
         ->assertHasNoErrors()
-        ->assertSet('subscription_plan_id', null);
+        ->assertSet('subscription_plan_id', '', true);
 
     $subscription = Subscription::sole();
     expect($subscription->tenant_id)->toBe($tenant->id)
