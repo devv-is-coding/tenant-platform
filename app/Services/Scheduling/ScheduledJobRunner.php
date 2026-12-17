@@ -77,7 +77,7 @@ class ScheduledJobRunner
         Auth::shouldUse(self::NOBODY_GUARD);
 
         try {
-            $exitCode = Artisan::call($job->value);
+            $exitCode = $this->callKeepingItsOutput($job);
             $summary = Str::squish(Str::after(Artisan::output(), 'INFO'));
         } catch (Throwable $error) {
             report($error);
@@ -126,5 +126,19 @@ class ScheduledJobRunner
         }
 
         return $due;
+    }
+
+    /**
+     * Call the job's command asking for its output, so what it prints is kept
+     * as the run's summary even inside a worker started with --quiet: Symfony
+     * Console keeps a process's verbosity in SHELL_VERBOSITY and applies it to
+     * every command called later in it, which left the summary empty on
+     * Laravel Cloud's queue. An explicit option outranks it, and Symfony puts
+     * the worker's own verbosity back once the command returns. No job prints
+     * more when verbose.
+     */
+    private function callKeepingItsOutput(ScheduledJob $job): int
+    {
+        return Artisan::call($job->value, ['--verbose' => true]);
     }
 }
