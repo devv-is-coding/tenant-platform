@@ -10,13 +10,17 @@ use App\Enums\ItemStatus;
 use App\Enums\ItemType;
 use App\Enums\MediaType;
 use App\Enums\Role;
+use App\Models\Item;
 use App\Models\Media;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Audit\AuditRecorder;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 class CatalogSeeder extends Seeder
 {
@@ -52,6 +56,92 @@ class CatalogSeeder extends Seeder
     }
 
     /**
+     * Add every demo listing on sale, from all the fixture agencies' catalogs,
+     * to one real agency (`demo:seed-listings`). A listing whose slug the
+     * agency already uses, even on a deleted one, is left alone, so a run that
+     * stopped halfway can be run again.
+     *
+     * Unlike the fixtures, they get no invented history or author: each is
+     * published now, by nobody, and the audit log says it is a demo listing.
+     *
+     * @return array{added: list<string>, skipped: list<string>} the listings' names
+     */
+    public function addDemoListings(Tenant $tenant): array
+    {
+        $listings = array_filter(
+            [...$this->dumagueteCatalog(), ...$this->zamboanguitaCatalog(), ...$this->tanjayCatalog(), ...$this->dauinCatalog(), ...$this->bayawanCatalog()],
+            fn (array $item): bool => $item['status'] === ItemStatus::Published,
+        );
+
+        return $this->runInTenant($tenant, function () use ($listings): array {
+            $result = ['added' => [], 'skipped' => []];
+
+            foreach ($listings as $item) {
+                if (Item::withTrashed()->where('slug', $item['slug'])->exists()) {
+                    $result['skipped'][] = $item['name'];
+
+                    continue;
+                }
+
+                // Before the rows, so a photo that cannot be stored leaves no listing without it.
+                foreach ($item['media'] as $file) {
+                    if (! self::storePhoto($file['path'])) {
+                        throw new RuntimeException("The photo [{$file['path']}] could not be stored.");
+                    }
+                }
+
+                (new Item)->getConnection()->transaction(function () use ($item): void {
+                    $now = now();
+                    $itemId = $this->insertItem($this->departingLater($item), null, null, ['created' => $now, 'submitted' => $now, 'decided' => $now, 'published' => $now]);
+
+                    app(AuditRecorder::class)->recordTenantEvent(
+                        AuditAction::ItemPublished,
+                        null,
+                        __(':item added and published as a demo listing.', ['item' => $item['name']]),
+                        subject: Item::query()->findOrFail($itemId),
+                    );
+                });
+
+                $result['added'][] = $item['name'];
+            }
+
+            return $result;
+        });
+    }
+
+    /**
+     * Move a tour that has left, or leaves within two weeks, to at least
+     * twelve weeks from now, its stops with it. Whole weeks, so it keeps its
+     * days of the week.
+     *
+     * @param  array<string, mixed>  $item
+     * @return array<string, mixed>
+     */
+    private function departingLater(array $item): array
+    {
+        if ($item['type'] !== ItemType::Tour) {
+            return $item;
+        }
+
+        $departsOn = Date::parse($item['profile']['departs_on']);
+
+        if ($departsOn->greaterThanOrEqualTo(today()->addWeeks(2))) {
+            return $item;
+        }
+
+        $weeks = (int) ceil($departsOn->diffInDays(today()->addWeeks(12)) / 7);
+        $later = fn (string $date): string => Date::parse($date)->addWeeks($weeks)->toDateString();
+
+        $item['profile'] = [...$item['profile'], 'departs_on' => $later($item['profile']['departs_on']), 'returns_on' => $later($item['profile']['returns_on'])];
+        $item['stops'] = array_map(
+            fn (array $stop): array => [...$stop, 'starts_on' => $later($stop['starts_on']), 'ends_on' => $later($stop['ends_on'])],
+            $item['stops'],
+        );
+
+        return $item;
+    }
+
+    /**
      * @param  array<string, mixed>  $item
      */
     private function seedItem(array $item, ?int $staffId, ?int $managerId): void
@@ -64,6 +154,19 @@ class CatalogSeeder extends Seeder
             'published' => $now->copy()->subDays(14),
         ];
 
+        $itemId = $this->insertItem($item, $staffId, $managerId, $at);
+        $this->seedAuditTrail($itemId, $item['status'], $staffId, $managerId, $at);
+    }
+
+    /**
+     * Insert the listing with its profile, stops, gallery and options, as of
+     * the given times. Returns its id.
+     *
+     * @param  array<string, mixed>  $item
+     * @param  array{created: CarbonInterface, submitted: CarbonInterface, decided: CarbonInterface, published: CarbonInterface}  $at
+     */
+    private function insertItem(array $item, ?int $staffId, ?int $managerId, array $at): int
+    {
         $status = $item['status'];
         $approved = in_array($status, [ItemStatus::Approved, ItemStatus::Published], true);
 
@@ -85,7 +188,6 @@ class CatalogSeeder extends Seeder
             'updated_at' => $this->lastChangedAt($status, $at),
         ]);
 
-        $this->seedAuditTrail($itemId, $status, $staffId, $managerId, $at);
         $this->seedProfile($itemId, $item);
 
         if ($item['type'] === ItemType::Tour) {
@@ -94,6 +196,8 @@ class CatalogSeeder extends Seeder
 
         $this->seedMedia($itemId, $item['media']);
         $this->seedOptions($itemId, $item['options'], $staffId);
+
+        return $itemId;
     }
 
     /**
@@ -235,16 +339,18 @@ class CatalogSeeder extends Seeder
     /**
      * Put one of the bundled demo photos on the current agency's media disk,
      * at the path the seeded gallery names, unless it is there already. Call
-     * inside the agency.
+     * inside the agency. Returns whether the disk holds it now.
      */
-    public static function storePhoto(string $path): void
+    public static function storePhoto(string $path): bool
     {
         $disk = Storage::disk(Media::DISK);
         $bundled = database_path('seeders/photos/'.$path);
 
-        if (is_file($bundled) && ! $disk->exists($path)) {
-            $disk->put($path, (string) file_get_contents($bundled));
+        if ($disk->exists($path)) {
+            return true;
         }
+
+        return is_file($bundled) && $disk->put($path, (string) file_get_contents($bundled));
     }
 
     /**
