@@ -55,6 +55,14 @@ code builds each agency's app.
 | `Accept: application/json` | Always (answers are JSON either way; send it anyway) |
 | `Content-Type: application/json` | On a request with a body |
 | `Authorization: Bearer {token}` | On every endpoint marked *token* |
+| `X-App-Key: {key}` | Always, sign-in included |
+
+**The app key.** One key for every agency's app, which tells the API the request comes from the
+app. Without it, or with a wrong one, every endpoint answers `403 invalid_app_key`. It does not
+replace the customer's token: send both. Pass it in when building (for example
+`--dart-define=APP_KEY=…`) and never commit it. While the platform has no key set, the header is
+ignored, so release the app that sends it first. On the web, send it on every request too; browsers
+ask permission for the header by themselves.
 
 **Tokens.** A sign-in returns a plain token (`"12|abc…"`). Keep it in secure storage and send
 it as a Bearer token. A token does not expire. It stops working when:
@@ -985,6 +993,7 @@ screen opens, and again after `expires_at`. It carries no name or amount.
 | 401 | `invalid_credentials` | Wrong email or password. |
 | 401 | `invalid_firebase_token` | The Firebase or Google ID token is invalid or expired. |
 | 400 | `idempotency_key_required` | Send an `Idempotency-Key` header with the booking. |
+| 403 | `invalid_app_key` | The `X-App-Key` header is missing or wrong. Signing in again does not help: the app needs the right key. |
 | 403 | `not_a_customer` | The token belongs to staff or the super admin. |
 | 403 | `account_inactive` | The account is turned off. Contact the agency. |
 | 403 | `account_not_allowed` | The Firebase sign-in belongs to a staff account. |

@@ -4,6 +4,7 @@ use App\Exceptions\ApiException;
 use App\Exceptions\FirebaseUnavailableException;
 use App\Exceptions\InvalidFirebaseTokenException;
 use App\Http\Middleware\EnsureCustomerOfThisAgency;
+use App\Http\Middleware\EnsureRequestComesFromTheApp;
 use App\Http\Middleware\EnsureTenantHasFeature;
 use App\Http\Middleware\InitializeTenancyUnlessCentral;
 use App\Http\Middleware\PreventWritesWhileTenantIsRestricted;
@@ -62,8 +63,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         // The customer API's stack (CU-1): the agency's app on the agency's own
-        // domain, read-only while the agency is, as every tenant route is.
+        // domain, read-only while the agency is, as every tenant route is. The app's
+        // key comes first, so a stranger is refused before any database is asked.
         $middleware->group('tenant-api', [
+            EnsureRequestComesFromTheApp::class,
             'api',
             InitializeTenancyByDomain::class,
             PreventAccessFromCentralDomains::class,

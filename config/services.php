@@ -53,4 +53,10 @@ return [
         'ping_token' => env('SCHEDULED_JOBS_PING_TOKEN'),
     ],
 
+    // The key the agencies' app sends with every customer API request
+    // (EnsureRequestComesFromTheApp). Unset, the API answers any caller.
+    'customer_api' => [
+        'key' => env('CUSTOMER_API_KEY'),
+    ],
+
 ];
