@@ -35,6 +35,11 @@ class DemoCheck
     use RunsInTenant;
 
     /**
+     * How many pictures each tour and hotel shows, at least.
+     */
+    private const PICTURES = 3;
+
+    /**
      * Each agency table that points at another of its own, and where.
      */
     private const PARENTS = [
@@ -147,8 +152,10 @@ class DemoCheck
             $findings[] = $this->finding($where, "{$type->label()} listings on sale, exactly 10", (string) $onSale, $onSale === 10 && Item::withTrashed()->where('item_type', $type)->count() === 10);
         }
 
-        $pictured = Item::query()->with('featuredMedia')->get()->filter(fn (Item $item): bool => $item->item_type->needsFeaturedImage());
-        $shown = $pictured->filter(fn (Item $item): bool => $item->featuredMedia !== null && Storage::disk(Media::DISK)->exists($item->featuredMedia->path));
+        [$pictured, $visas] = Item::query()->with(['featuredMedia', 'media'])->get()->partition(fn (Item $item): bool => $item->item_type->needsFeaturedImage());
+        $shown = $pictured->filter(fn (Item $item): bool => $item->featuredMedia !== null && $item->media->count() >= self::PICTURES
+            && $item->media->every(fn (Media $media): bool => Storage::disk(Media::DISK)->exists($media->path)));
+        $visaPictures = $visas->sum(fn (Item $item): int => $item->media->count());
         $bookings = DB::table('bookings')->count();
         $orphans = array_sum(array_map(fn (array $link): int => $this->withoutParent(...$link), self::PARENTS));
         $strangers = array_sum([
@@ -158,7 +165,8 @@ class DemoCheck
 
         return [
             ...$findings,
-            $this->finding($where, 'Tours and hotels whose photo is stored', "{$shown->count()} of {$pictured->count()}", $pictured->isNotEmpty() && $shown->count() === $pictured->count()),
+            $this->finding($where, 'Tours and hotels with '.self::PICTURES.' or more stored pictures', "{$shown->count()} of {$pictured->count()}", $pictured->isNotEmpty() && $shown->count() === $pictured->count()),
+            $this->finding($where, 'Visa pictures', (string) $visaPictures, $visaPictures === 0),
             $this->finding($where, 'Bookings, payments, reviews', "{$bookings}, ".DB::table('payments')->count().', '.DB::table('reviews')->count(), $bookings > 0),
             $this->finding($where, 'Rows whose parent is gone', (string) $orphans, $orphans === 0),
             $this->finding($where, 'Rows naming another agency\'s people', (string) $strangers, $strangers === 0),

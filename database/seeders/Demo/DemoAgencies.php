@@ -60,6 +60,17 @@ class DemoAgencies
     }
 
     /**
+     * Get the pictures a tour or hotel shows after its featured one, each
+     * with what it shows.
+     *
+     * @return array<string, string>
+     */
+    public static function galleryOf(string $listing): array
+    {
+        return self::galleries()[$listing] ?? [];
+    }
+
+    /**
      * Get the password every demo account of the role shares.
      */
     public static function passwordFor(Role $role): string
@@ -109,7 +120,7 @@ class DemoAgencies
         $photos = array_merge(...array_map(
             fn (array $agency): array => [...array_column($agency['tours'], 'photo'), ...array_column($agency['hotels'], 'photo')],
             self::all(),
-        ));
+        ), ...array_map(array_keys(...), array_values(self::galleries())));
 
         return array_values(array_filter($photos, fn (string $photo): bool => ! is_file(self::photoPath($photo))));
     }
@@ -121,6 +132,17 @@ class DemoAgencies
     public static function photoPath(string $photo): string
     {
         return database_path('seeders/photos/'.$photo);
+    }
+
+    /**
+     * @return array<string, array<string, string>>
+     */
+    private static function galleries(): array
+    {
+        /** @var array<string, array<string, string>> $galleries */
+        $galleries = require __DIR__.'/data/galleries.php';
+
+        return $galleries;
     }
 
     /**

@@ -1,4 +1,10 @@
 {
+    "items/apo-island-dive-snorkel/coral-garden.jpg": {
+        "title": "File:Apo sanctuaries negros.jpg",
+        "author": "Hydrochic",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Apo_sanctuaries_negros.jpg"
+    },
     "items/apo-island-dive-snorkel/reef.jpg": {
         "title": "File:Coral (Acropora hemprichii), Ras Katy, Sharm el-Sheij, Egipto, 2022-03-26, DD 108.jpg",
         "author": "Diego Delso",
@@ -17,11 +23,23 @@
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Apo_Island,_near_Negros.JPG"
     },
+    "items/apo-island-overnight/beach-arch.jpg": {
+        "title": "File:Apo Island - Negros - panoramio.jpg",
+        "author": "jackylim",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Apo_Island_-_Negros_-_panoramio.jpg"
+    },
     "items/apo-island-overnight/swimming-with-turtle.jpg": {
         "title": "File:Swimming-with-turtles-apo-island-archie-mercader.jpg",
         "author": "Achilezweb",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Swimming-with-turtles-apo-island-archie-mercader.jpg"
+    },
+    "items/apo-island-snorkeling/resting-turtle.jpg": {
+        "title": "File:Sea Turtle in Apo Island.jpg",
+        "author": "Anna Varona",
+        "license": "CC BY 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Sea_Turtle_in_Apo_Island.jpg"
     },
     "items/apo-island-snorkeling/sea-turtle.jpg": {
         "title": "File:Tortuga verde (Chelonia mydas), Anilao, Filipinas, 2023-08-22, DD 257.jpg",
@@ -41,17 +59,41 @@
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Push_net_fishing_at_Bayawan_City_Boulevard.jpg"
     },
+    "items/bayawan-heritage-sunset/city-hall.jpg": {
+        "title": "File:Bayawan City Hall.jpg",
+        "author": "DumagueteInfo Net Service Email: info@dumagueteinfo-net-service.com",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Bayawan_City_Hall.jpg"
+    },
+    "items/bayawan-hills/forest-steps.jpg": {
+        "title": "File:Biak-na-Bato National Parkjf6232 01.JPG",
+        "author": "Ramon FVelasquez",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Biak-na-Bato_National_Parkjf6232_01.JPG"
+    },
     "items/bayawan-hills/rice-terraces.jpg": {
         "title": "File:IbayawBayawan Rice1.jpg",
         "author": "Angeloantique",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:IbayawBayawan_Rice1.jpg"
     },
+    "items/bayawan-hills/rocky-stream.jpg": {
+        "title": "File:Biak-na-BatoNationalParkjf6262 04.JPG",
+        "author": "Ramon FVelasquez",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Biak-na-BatoNationalParkjf6262_04.JPG"
+    },
     "items/bayawan-mangrove/heron.jpg": {
         "title": "File:Butorides striata javanica @ Kuala Lumpur, Malaysia (3).jpg",
         "author": "GerifalteDelSabana",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Butorides_striata_javanica_@_Kuala_Lumpur,_Malaysia_(3).jpg"
+    },
+    "items/bayawan-mangrove/mangrove-islet.jpg": {
+        "title": "File:Mangrove Islet.jpg",
+        "author": "Armusaofficial",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Mangrove_Islet.jpg"
     },
     "items/bayawan-sunrise-hotel/family-room.jpg": {
         "title": "File:Hotel room Hotel Burgenland in Eisenstadt.JPG",
@@ -83,6 +125,12 @@
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Rodolfo%27s_Beach_Resort_with_Igat_Island.jpg"
     },
+    "items/dauin-mangrove-kayak/lone-mangrove.jpg": {
+        "title": "File:Dawn's Serenade.jpg",
+        "author": "Aaron Ruy Musa",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Dawn's_Serenade.jpg"
+    },
     "items/dauin-mangrove-kayak/mangrove.jpg": {
         "title": "File:Kayaking the mangrove in Isla de Damas - panoramio.jpg",
         "author": "diego_cue",
@@ -95,17 +143,47 @@
         "license": "CC BY-SA 3.0",
         "source": "https://commons.wikimedia.org/wiki/File:Nembrotha_kubaryana_(Nudibranch).jpg"
     },
+    "items/dauin-muck-diving/razorfish.jpg": {
+        "title": "File:Likely Seagrass Razorfish (Initial Phase) (6851434172).jpg",
+        "author": "Elias Levy",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Likely_Seagrass_Razorfish_(Initial_Phase)_(6851434172).jpg"
+    },
+    "items/dauin-muck-diving/scorpionfish.jpg": {
+        "title": "File:Scorpionfish (6851427722).jpg",
+        "author": "Elias Levy",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Scorpionfish_(6851427722).jpg"
+    },
+    "items/dumaguete-heritage-walk/belfry-and-palms.jpg": {
+        "title": "File:Dumaguete City Belfry I.jpg",
+        "author": "Marion Paul Baylado",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Dumaguete_City_Belfry_I.jpg"
+    },
     "items/dumaguete-heritage-walk/belfry.jpg": {
         "title": "File:Dumaguete Belfry (Perdices Street, Dumaguete, Negros Oriental; 01-19-2023).jpg",
         "author": "Patrickroque01",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Dumaguete_Belfry_(Perdices_Street,_Dumaguete,_Negros_Oriental;_01-19-2023).jpg"
     },
+    "items/dumaguete-heritage-walk/boulevard-at-night.jpg": {
+        "title": "File:Rizal Boulevard at night 01.jpg",
+        "author": "IndayLiburan",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Rizal_Boulevard_at_night_01.jpg"
+    },
     "items/dumaguete-heritage-walk/silliman-hall.jpg": {
         "title": "File:Silliman Hall from the southwest.jpg",
         "author": "National Historical Commission of the Philippines",
         "license": "Public domain",
         "source": "https://commons.wikimedia.org/wiki/File:Silliman_Hall_from_the_southwest.jpg"
+    },
+    "items/dumaguete-heritage-walk/silliman-verandas.jpg": {
+        "title": "File:Silliman Hall in Silliman University 03.jpg",
+        "author": "IndayLiburan",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Silliman_Hall_in_Silliman_University_03.jpg"
     },
     "items/hotel-palwa/lobby.jpg": {
         "title": "File:Entrance lounge and reception desks of the Carlton Hotel Downtown Core Singapore.jpg",
@@ -119,11 +197,23 @@
         "license": "CC0",
         "source": "https://commons.wikimedia.org/wiki/File:Bed_in_hotel_room_2.jpg"
     },
+    "items/hotels/bay-view.jpg": {
+        "title": "File:El Nido, Palawan beachside.jpg",
+        "author": "geLowfish",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:El_Nido,_Palawan_beachside.jpg"
+    },
     "items/hotels/bayside-pool.jpg": {
         "title": "File:Infinity Pool in Buhi Resort.jpg",
         "author": "MarvinBikolano",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Infinity_Pool_in_Buhi_Resort.jpg"
+    },
+    "items/hotels/beach-cottages.jpg": {
+        "title": "File:Camayan beach cottages - panoramio.jpg",
+        "author": "Sindre Helvik",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Camayan_beach_cottages_-_panoramio.jpg"
     },
     "items/hotels/beach-daybeds.jpg": {
         "title": "File:Koh Lipe Thailand. Koh Lipe Beach Resort, Koh Lipe Island 03.jpg",
@@ -131,17 +221,113 @@
         "license": "CC0",
         "source": "https://commons.wikimedia.org/wiki/File:Koh_Lipe_Thailand._Koh_Lipe_Beach_Resort,_Koh_Lipe_Island_03.jpg"
     },
+    "items/hotels/beach-lounge-dusk.jpg": {
+        "title": "File:Koh Lipe Thailand. Koh Lipe Beach Resort, Koh Lipe Island 05.jpg",
+        "author": "Koh Lipe Thailand: Koh Lipe Beach Resort",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Koh_Lipe_Thailand._Koh_Lipe_Beach_Resort,_Koh_Lipe_Island_05.jpg"
+    },
     "items/hotels/beachfront-cottages.jpg": {
         "title": "File:Anika Resort - panoramio (7).jpg",
         "author": "Rob McGregor",
         "license": "CC BY 3.0",
         "source": "https://commons.wikimedia.org/wiki/File:Anika_Resort_-_panoramio_(7).jpg"
     },
+    "items/hotels/blue-double-room.jpg": {
+        "title": "File:Deluxe Suite bedroom.jpg",
+        "author": "PaulPMoroney",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Deluxe_Suite_bedroom.jpg"
+    },
+    "items/hotels/blue-grey-king-room.jpg": {
+        "title": "File:2021-10-11 17 20 08 Bed within a standard king bedroom on the 22nd floor of the Diamond Head Tower at the Hyatt Regency Waikiki Resort and Spa in Waikiki, Honolulu, Oahu, Hawaii.jpg",
+        "author": "Famartin",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:2021-10-11_17_20_08_Bed_within_a_standard_king_bedroom_on_the_22nd_floor_of_the_Diamond_Head_Tower_at_the_Hyatt_Regency_Waikiki_Resort_and_Spa_in_Waikiki,_Honolulu,_Oahu,_Hawaii.jpg"
+    },
+    "items/hotels/brick-arch-room.jpg": {
+        "title": "File:2-osobowy comfort Hotel Bartis.jpg",
+        "author": "Maz3LT0v92",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:2-osobowy_comfort_Hotel_Bartis.jpg"
+    },
     "items/hotels/bright-double-room.jpg": {
         "title": "File:Ibis Styles Benoa room (11267203584).jpg",
         "author": "Simon_sees",
         "license": "CC BY 2.0",
         "source": "https://commons.wikimedia.org/wiki/File:Ibis_Styles_Benoa_room_(11267203584).jpg"
+    },
+    "items/hotels/bright-lobby.jpg": {
+        "title": "File:Praha Dejvice Evropska 15 Hotel Diplomat vstupni hala.jpg",
+        "author": "JiriMatejicek",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Praha_Dejvice_Evropska_15_Hotel_Diplomat_vstupni_hala.jpg"
+    },
+    "items/hotels/bungalow-room.jpg": {
+        "title": "File:Bavaro — Iberostar — bungalow inside (main room).JPG",
+        "author": "User:Mattes",
+        "license": "CC BY 2.0 de",
+        "source": "https://commons.wikimedia.org/wiki/File:Bavaro_—_Iberostar_—_bungalow_inside_(main_room).JPG"
+    },
+    "items/hotels/cabin-room.jpg": {
+        "title": "File:Cabañas compartidas.jpg",
+        "author": "Tandil Del Lago",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Cabañas_compartidas.jpg"
+    },
+    "items/hotels/canopied-daybed.jpg": {
+        "title": "File:Koh Lipe Thailand. Koh Lipe Beach Resort, Koh Lipe Island 02.jpg",
+        "author": "Koh Lipe Thailand: Koh Lipe Beach Resort",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Koh_Lipe_Thailand._Koh_Lipe_Beach_Resort,_Koh_Lipe_Island_02.jpg"
+    },
+    "items/hotels/chandelier-lounge.jpg": {
+        "title": "File:Manila Hotel Lobby Lounge.jpg",
+        "author": "Richmond Chi",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Manila_Hotel_Lobby_Lounge.jpg"
+    },
+    "items/hotels/city-view-room.jpg": {
+        "title": "File:CrownePlaza Interior Melbourne.jpg",
+        "author": "IHG",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:CrownePlaza_Interior_Melbourne.jpg"
+    },
+    "items/hotels/classic-twin-beds.jpg": {
+        "title": "File:Gästezimmer.JPG",
+        "author": "AustrianHospice",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Gästezimmer.JPG"
+    },
+    "items/hotels/colourful-lounge.jpg": {
+        "title": "File:MezzanineHotelChristianiaTeater.jpg",
+        "author": "Orjanarvola",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:MezzanineHotelChristianiaTeater.jpg"
+    },
+    "items/hotels/compact-double-room.jpg": {
+        "title": "File:Dila Hotel, Kadıköy (20191210-IMG 20191210 175617).jpg",
+        "author": "Matti Blume",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Dila_Hotel,_Kadıköy_(20191210-IMG_20191210_175617).jpg"
+    },
+    "items/hotels/courtyard-pool.jpg": {
+        "title": "File:Hollywood Palms Hotel 2007 665.jpg",
+        "author": "Puertogalera",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Hollywood_Palms_Hotel_2007_665.jpg"
+    },
+    "items/hotels/cream-double-room.jpg": {
+        "title": "File:13-02-27-wiesbaden-nassauer-hof-by-RalfR-031.jpg",
+        "author": "Ralf Roletschek",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:13-02-27-wiesbaden-nassauer-hof-by-RalfR-031.jpg"
+    },
+    "items/hotels/dark-red-room.jpg": {
+        "title": "File:Berlin (5595674972).jpg",
+        "author": "jimmyweee",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Berlin_(5595674972).jpg"
     },
     "items/hotels/dark-wood-suite.jpg": {
         "title": "File:Kyoto Yura Hotel MGallery Deluxe Room Twin 20201102-001.jpg",
@@ -161,6 +347,24 @@
         "license": "CC BY-SA 3.0",
         "source": "https://commons.wikimedia.org/wiki/File:Imperial_Hotel_Osaka_regular_floor_standard_twin_room_20120630-001.jpg"
     },
+    "items/hotels/floating-huts.jpg": {
+        "title": "File:Rodolfo's Beach Resort with Igat Island.jpg",
+        "author": "Poligrates",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Rodolfo's_Beach_Resort_with_Igat_Island.jpg"
+    },
+    "items/hotels/garden-lap-pool.jpg": {
+        "title": "File:Cocoland Swimming Pool.jpg",
+        "author": "JBequio",
+        "license": "CC BY 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Cocoland_Swimming_Pool.jpg"
+    },
+    "items/hotels/garden-path-pool.jpg": {
+        "title": "File:Sierra's Cotta Resort Swimming Pool.jpg",
+        "author": "Albinolongoria",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Sierra's_Cotta_Resort_Swimming_Pool.jpg"
+    },
     "items/hotels/garden-pool.jpg": {
         "title": "File:Swimming Pool in Sierra's Cotta Resort.jpg",
         "author": "Teddybear41422",
@@ -172,6 +376,12 @@
         "author": "Holidayinnklg",
         "license": "CC BY-SA 3.0",
         "source": "https://commons.wikimedia.org/wiki/File:Deluxe_Room_-_Twin_beds.jpg"
+    },
+    "items/hotels/grey-double-room.jpg": {
+        "title": "File:29. Bonner Stammtisch, Petersberg (Hotelzimmer 2. OG).jpg",
+        "author": "© 1971markus",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:29._Bonner_Stammtisch,_Petersberg_(Hotelzimmer_2._OG).jpg"
     },
     "items/hotels/heritage-sitting-room.jpg": {
         "title": "File:Lobby lounge of Amantaka Suite Amantaka luxury Resort & Hotel Luang Prabang Laos.jpg",
@@ -185,11 +395,65 @@
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Grandview_Cottages_Resort.jpg"
     },
+    "items/hotels/infinity-pool.jpg": {
+        "title": "File:Villa Angelina Luxury Suites Infinity Pool.jpg",
+        "author": "Rio Ubatay",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Villa_Angelina_Luxury_Suites_Infinity_Pool.jpg"
+    },
+    "items/hotels/junior-suite.jpg": {
+        "title": "File:Junior Suite.jpg",
+        "author": "menumbing heritage hotel",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Junior_Suite.jpg"
+    },
+    "items/hotels/lamp-lit-king-room.jpg": {
+        "title": "File:Bed in hotel room 2.jpg",
+        "author": "Kurt Kaiser",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Bed_in_hotel_room_2.jpg"
+    },
+    "items/hotels/light-double-room.jpg": {
+        "title": "File:Moss Lee Grange Bed & Breakfast - Deluxe Double En-Suite Bedroom 1.jpg",
+        "author": "Mossleegrange",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Moss_Lee_Grange_Bed_%26_Breakfast_-_Deluxe_Double_En-Suite_Bedroom_1.jpg"
+    },
     "items/hotels/lodge-room.jpg": {
         "title": "File:Standard Bungalow Unit (8458607094).jpg",
         "author": "Prayitno / Thank you for (12 millions +) view from Los Angeles, USA",
         "license": "CC BY 2.0",
         "source": "https://commons.wikimedia.org/wiki/File:Standard_Bungalow_Unit_(8458607094).jpg"
+    },
+    "items/hotels/log-cabin-room.jpg": {
+        "title": "File:Rafting centar RT bungalov dvokrevetni.jpg",
+        "author": "Jelena2601",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Rafting_centar_RT_bungalov_dvokrevetni.jpg"
+    },
+    "items/hotels/marble-lobby.jpg": {
+        "title": "File:Modern Hotel, Baku (IMG 20190714 025335).jpg",
+        "author": "Matti Blume",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Modern_Hotel,_Baku_(IMG_20190714_025335).jpg"
+    },
+    "items/hotels/palm-fringed-pool.jpg": {
+        "title": "File:Arayat National Park - panoramio.jpg",
+        "author": "Sindre Helvik",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Arayat_National_Park_-_panoramio.jpg"
+    },
+    "items/hotels/palms-and-pool.jpg": {
+        "title": "File:BHA Nassau, Paradise Island, Atlantis Resort 001.jpg",
+        "author": "Der-wuppertaler",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:BHA_Nassau,_Paradise_Island,_Atlantis_Resort_001.jpg"
+    },
+    "items/hotels/patterned-suite.jpg": {
+        "title": "File:Tropical Noir Chic Boutique Hotel Room in Lisbon (54940806211).jpg",
+        "author": "Dale Cruse - 10M views from San Francisco, CA, USA",
+        "license": "CC BY 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Tropical_Noir_Chic_Boutique_Hotel_Room_in_Lisbon_(54940806211).jpg"
     },
     "items/hotels/pillared-lobby.jpg": {
         "title": "File:Hotel Riu Garopa, Sal, Cape Verde Islands (4334056593).jpg",
@@ -197,11 +461,119 @@
         "license": "CC BY-SA 2.0",
         "source": "https://commons.wikimedia.org/wiki/File:Hotel_Riu_Garopa,_Sal,_Cape_Verde_Islands_(4334056593).jpg"
     },
+    "items/hotels/pine-breakfast-room.jpg": {
+        "title": "File:Aufenthaltsraum im Simplon-Hospiz, Schweiz.jpg",
+        "author": "Olga Ernst",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Aufenthaltsraum_im_Simplon-Hospiz,_Schweiz.jpg"
+    },
+    "items/hotels/plain-lobby.jpg": {
+        "title": "File:Highlander Hotel lobby (6350025270).jpg",
+        "author": "eGuide Travel",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Highlander_Hotel_lobby_(6350025270).jpg"
+    },
+    "items/hotels/pool-and-old-trees.jpg": {
+        "title": "File:Swimming pool at SB Heights.jpg",
+        "author": "Curpharar",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Swimming_pool_at_SB_Heights.jpg"
+    },
+    "items/hotels/pool-with-hedges.jpg": {
+        "title": "File:The San Francisco Del Monte, Quezon City 48.jpg",
+        "author": "Video13",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:The_San_Francisco_Del_Monte,_Quezon_City_48.jpg"
+    },
+    "items/hotels/reception-clocks.jpg": {
+        "title": "File:DSC-0415-hotel-colosseo-shkoder-albania-august-2017.jpg",
+        "author": "Rakoon",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:DSC-0415-hotel-colosseo-shkoder-albania-august-2017.jpg"
+    },
+    "items/hotels/red-and-white-room.jpg": {
+        "title": "File:Twin room - Paris Opera Cadet Hotel.jpg",
+        "author": "Opera Cadet from PARIS, FRANCE",
+        "license": "CC BY-SA 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Twin_room_-_Paris_Opera_Cadet_Hotel.jpg"
+    },
+    "items/hotels/red-carpet-room.jpg": {
+        "title": "File:Intourist Onego Palace Hotel Twin Room Comfort.jpg",
+        "author": "ООО «Онега Палас»",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Intourist_Onego_Palace_Hotel_Twin_Room_Comfort.jpg"
+    },
+    "items/hotels/red-living-room.jpg": {
+        "title": "File:203-sala.jpg",
+        "author": "104artsuites",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:203-sala.jpg"
+    },
     "items/hotels/rustic-white-room.jpg": {
         "title": "File:Resort Gili trawangan hotel.jpg",
         "author": "Ggwitak",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Resort_Gili_trawangan_hotel.jpg"
+    },
+    "items/hotels/sea-side-room.jpg": {
+        "title": "File:Delmar hotel room sea side.jpg",
+        "author": "Ithadidi",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Delmar_hotel_room_sea_side.jpg"
+    },
+    "items/hotels/sea-view-lounge.jpg": {
+        "title": "File:610-駿河スイート.jpg",
+        "author": "Awashima Hotel",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:610-駿河スイート.jpg"
+    },
+    "items/hotels/simple-double-bed.jpg": {
+        "title": "File:Cama de Casal - Hotel Fachini.jpg",
+        "author": "Hotel Fachini",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Cama_de_Casal_-_Hotel_Fachini.jpg"
+    },
+    "items/hotels/small-reception.jpg": {
+        "title": "File:Khartoum-AcropoleHotel-Lobby RomanDeckert03112016.jpg",
+        "author": "RomanDeckert",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Khartoum-AcropoleHotel-Lobby_RomanDeckert03112016.jpg"
+    },
+    "items/hotels/stone-fireplace-room.jpg": {
+        "title": "File:Cypress-building-guest-room-at-Asilomar-grounds-CA.jpg",
+        "author": "Original photo: Wonderlane/Flickr Modified by Gazebo on July 24, 2014 with lossless optimization, the removal of JPEG IF",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Cypress-building-guest-room-at-Asilomar-grounds-CA.jpg"
+    },
+    "items/hotels/stone-wall-room.jpg": {
+        "title": "File:1. Travunija.jpg",
+        "author": "Humsko",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:1._Travunija.jpg"
+    },
+    "items/hotels/striped-wall-room.jpg": {
+        "title": "File:13-02-27-wiesbaden-nassauer-hof-by-RalfR-021.jpg",
+        "author": "Ralf Roletschek",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:13-02-27-wiesbaden-nassauer-hof-by-RalfR-021.jpg"
+    },
+    "items/hotels/sunlit-lobby.jpg": {
+        "title": "File:Sunlight and reflections in a Gangneung hotel lobby (55607724066).jpg",
+        "author": "Sergiy Galyonkin",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Sunlight_and_reflections_in_a_Gangneung_hotel_lobby_(55607724066).jpg"
+    },
+    "items/hotels/terraced-pool.jpg": {
+        "title": "File:Tagaytay Highlands pool area.jpg",
+        "author": "Bing Ramos from Quezon City, Philippines",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Tagaytay_Highlands_pool_area.jpg"
+    },
+    "items/hotels/thatched-beach-lounge.jpg": {
+        "title": "File:Koh Lipe Thailand. Koh Lipe Beach Resort, Koh Lipe Island 01.jpg",
+        "author": "Koh Lipe Thailand: Koh Lipe Beach Resort",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Koh_Lipe_Thailand._Koh_Lipe_Beach_Resort,_Koh_Lipe_Island_01.jpg"
     },
     "items/hotels/thatched-poolside.jpg": {
         "title": "File:Basilan ISAWAD Resort.JPG",
@@ -215,17 +587,77 @@
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Lushna_Boutique_Cabin_hotel_Room_Oliverea_Valley,_NY.jpg"
     },
+    "items/hotels/two-bed-room.jpg": {
+        "title": "File:Bed in hotel room 3.jpg",
+        "author": "Kurt Kaiser",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Bed_in_hotel_room_3.jpg"
+    },
+    "items/hotels/two-level-pool.jpg": {
+        "title": "File:Swimming pool in the L' Fisher Hotel at daytime.jpg",
+        "author": "Choi2451",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Swimming_pool_in_the_L'_Fisher_Hotel_at_daytime.jpg"
+    },
     "items/hotels/villa-pool.jpg": {
         "title": "File:Balai Sadyaya Resort.jpeg",
         "author": "Unnamed uploader (see source)",
         "license": "CC BY 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Balai_Sadyaya_Resort.jpeg"
     },
+    "items/hotels/warm-king-room.jpg": {
+        "title": "File:Bed in hotel room 5.jpg",
+        "author": "Kurt Kaiser",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Bed_in_hotel_room_5.jpg"
+    },
+    "items/hotels/white-dining-room.jpg": {
+        "title": "File:Restaurant room of Amantaka luxury Resort & Hotel in Luang Prabang Laos.jpg",
+        "author": "Basile Morin",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Restaurant_room_of_Amantaka_luxury_Resort_%26_Hotel_in_Luang_Prabang_Laos.jpg"
+    },
+    "items/hotels/white-sand-beach.jpg": {
+        "title": "File:Koh Lipe Thailand. Koh Lipe Beach Resort, Koh Lipe Island 04.jpg",
+        "author": "Koh Lipe Thailand: Koh Lipe Beach Resort",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Koh_Lipe_Thailand._Koh_Lipe_Beach_Resort,_Koh_Lipe_Island_04.jpg"
+    },
+    "items/hotels/wood-floor-room.jpg": {
+        "title": "File:Bedroom at Les Suites Orient, Bund Shanghai.jpg",
+        "author": "Daniel Case",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Bedroom_at_Les_Suites_Orient,_Bund_Shanghai.jpg"
+    },
+    "items/hotels/wood-lined-sitting-room.jpg": {
+        "title": "File:Living room at McKenzie River Bed and Breakfast (15108975708).jpg",
+        "author": "Robert Ashworth from Bellingham, WA., USA",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Living_room_at_McKenzie_River_Bed_and_Breakfast_(15108975708).jpg"
+    },
     "items/hotels/wooden-cottage.jpg": {
         "title": "File:Punta Del Sol Beach Resort Cottage - panoramio.jpg",
         "author": "arji25davaoregionrea…",
         "license": "CC BY 3.0",
         "source": "https://commons.wikimedia.org/wiki/File:Punta_Del_Sol_Beach_Resort_Cottage_-_panoramio.jpg"
+    },
+    "items/hotels/wooden-dining-room.jpg": {
+        "title": "File:Aufenthaltsraum im Simplon-Hospiz (Schweiz).jpg",
+        "author": "Olga Ernst",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Aufenthaltsraum_im_Simplon-Hospiz_(Schweiz).jpg"
+    },
+    "items/hotels/wooden-twin-room.jpg": {
+        "title": "File:Accessible room at Hotel Spenerhaus (3227740249).jpg",
+        "author": "Martin Kliehm from Frankfurt am Main, Germany",
+        "license": "CC BY-SA 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Accessible_room_at_Hotel_Spenerhaus_(3227740249).jpg"
+    },
+    "items/hotels/yellow-suite.jpg": {
+        "title": "File:Bavaro — Iberostar — bungalow inside (main room 2).JPG",
+        "author": "User:Mattes",
+        "license": "CC BY 2.0 de",
+        "source": "https://commons.wikimedia.org/wiki/File:Bavaro_—_Iberostar_—_bungalow_inside_(main_room_2).JPG"
     },
     "items/japan-discovery/okinawa-beach.jpg": {
         "title": "File:Furuzamami beach Okinawa Zamami.jpg",
@@ -245,11 +677,35 @@
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Resulted_from_a_1925_6.8_magnitude_earthquake_which_caused_but_formed_this_amazing_attraction_in_Negros_Oriental_the_beautiful_Balanan_Lake.jpg"
     },
+    "items/lake-balanan/lake-in-the-clouds.jpg": {
+        "title": "File:The lake in the clouds.jpg",
+        "author": "Vincent Lecolley",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:The_lake_in_the_clouds.jpg"
+    },
+    "items/mabinay-caves-adventure/cave-columns.jpg": {
+        "title": "File:2011-08-30 16-13-46-grottes-Réclère.jpg",
+        "author": "Thomas Bresson",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:2011-08-30_16-13-46-grottes-Réclère.jpg"
+    },
     "items/mabinay-caves-adventure/cave-entrance.jpg": {
         "title": "File:Find Hope in the Cave.jpg",
         "author": "Aaron Ruy Musa",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Find_Hope_in_the_Cave.jpg"
+    },
+    "items/mabinay-caves-adventure/cave-mouth.jpg": {
+        "title": "File:Biak-na-Bato National Parkjf6232 06.JPG",
+        "author": "Ramon FVelasquez",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Biak-na-Bato_National_Parkjf6232_06.JPG"
+    },
+    "items/mabinay-caves-adventure/draperies.jpg": {
+        "title": "File:017 Stalactites & draperies 2 (8317628382).jpg",
+        "author": "James St. John",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:017_Stalactites_%26_draperies_2_(8317628382).jpg"
     },
     "items/mabinay-caves-adventure/stalactites.jpg": {
         "title": "File:Ishigaki Stalactite Cave (52117077161).jpg",
@@ -275,11 +731,41 @@
         "license": "CC BY 3.0",
         "source": "https://commons.wikimedia.org/wiki/File:Spinner_dolphin_jumping.JPG"
     },
+    "items/manjuyod-sandbar/outrigger-boat.jpg": {
+        "title": "File:Manjuyod Sandbar boat (Bais, Negros Oriental; 01-19-2023).jpg",
+        "author": "Patrickroque01",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Manjuyod_Sandbar_boat_(Bais,_Negros_Oriental;_01-19-2023).jpg"
+    },
     "items/marine-sanctuary-snorkel/coral.jpg": {
         "title": "File:Dauin Marine Sanctuary.jpg",
         "author": "Austin Rex Lobaton",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Dauin_Marine_Sanctuary.jpg"
+    },
+    "items/marine-sanctuary-snorkel/dauin-beach.jpg": {
+        "title": "File:Dauin beach 2.jpg",
+        "author": "Cristian Bortes",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Dauin_beach_2.jpg"
+    },
+    "items/marine-sanctuary-snorkel/zamboanguita-beach.jpg": {
+        "title": "File:Beach found in Zamboanguita, Negros Oriental.jpg",
+        "author": "Ghostlain73",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Beach_found_in_Zamboanguita,_Negros_Oriental.jpg"
+    },
+    "items/mount-talinis-trek/campsite.jpg": {
+        "title": "File:Cuernos de Negros Lake Nailig main Campsite.jpg",
+        "author": "GOwin Lezzgo",
+        "license": "CC BY 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Cuernos_de_Negros_Lake_Nailig_main_Campsite.jpg"
+    },
+    "items/mount-talinis-trek/lake-nailig.jpg": {
+        "title": "File:Cuernos de Negros Lake Nailig 00.jpg",
+        "author": "GOwin Lezzgo",
+        "license": "CC BY 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Cuernos_de_Negros_Lake_Nailig_00.jpg"
     },
     "items/mount-talinis-trek/mount-talinis.jpg": {
         "title": "File:Mount Talinis (Cuernos de Negros), Negros Oriental, Philippines 01.JPG",
@@ -293,17 +779,59 @@
         "license": "CC BY 3.0",
         "source": "https://commons.wikimedia.org/wiki/File:Casaroro_Falls_(158519077).jpeg"
     },
+    "items/negros-oriental-waterfalls/forest-camp.jpg": {
+        "title": "File:Forest Camp 2.jpg",
+        "author": "Francis Martin Hain",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Forest_Camp_2.jpg"
+    },
+    "items/negros-oriental-waterfalls/okoy-river.jpg": {
+        "title": "File:Okoy River in Valencia, Negros Oriental 02.jpg",
+        "author": "IndayLiburan",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Okoy_River_in_Valencia,_Negros_Oriental_02.jpg"
+    },
     "items/niludhan-falls/niludhan-falls.jpg": {
         "title": "File:WaterFalls2021.jpg",
         "author": "Junwiki21",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:WaterFalls2021.jpg"
     },
+    "items/niludhan-falls/rapids.jpg": {
+        "title": "File:Shooting Long exposure Huawei Nova3 Niludhan Falls.jpg",
+        "author": "Mark Kevin Badayos",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Shooting_Long_exposure_Huawei_Nova3_Niludhan_Falls.jpg"
+    },
+    "items/oslob-whale-sharks/sumilon-sandbar.jpg": {
+        "title": "File:Sumilon Island sandbar.jpg",
+        "author": "Warrendering",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Sumilon_Island_sandbar.jpg"
+    },
+    "items/oslob-whale-sharks/tumalog-pool.jpg": {
+        "title": "File:Tumalog Falls in Oslob, Cebu 08.jpg",
+        "author": "Iampjanz",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Tumalog_Falls_in_Oslob,_Cebu_08.jpg"
+    },
     "items/oslob-whale-sharks/whale-shark.jpg": {
         "title": "File:A Place for Adventure in Oslob.jpg",
         "author": "Iszaid Bin Idris",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:A_Place_for_Adventure_in_Oslob.jpg"
+    },
+    "items/public-market/fish-vendor.jpg": {
+        "title": "File:Fish stalls at Valencia Public Market 02.jpg",
+        "author": "IndayLiburan",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Fish_stalls_at_Valencia_Public_Market_02.jpg"
+    },
+    "items/public-market/fresh-fish.jpg": {
+        "title": "File:Fish stalls at Valencia Public Market 04.jpg",
+        "author": "IndayLiburan",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Fish_stalls_at_Valencia_Public_Market_04.jpg"
     },
     "items/public-market/produce-stall.jpg": {
         "title": "File:Vegetable stalls at Valencia Public Market 02.jpg",
@@ -317,6 +845,18 @@
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Pulangbato_Falls_02.jpg"
     },
+    "items/pulangbato-falls/sulfur-mountain.jpg": {
+        "title": "File:Crossing the Sulfur Mountain.jpg",
+        "author": "Klienneeco",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Crossing_the_Sulfur_Mountain.jpg"
+    },
+    "items/pulangbato-falls/tree-ferns.jpg": {
+        "title": "File:Pulangbato Falls 08.jpg",
+        "author": "IndayLiburan",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Pulangbato_Falls_08.jpg"
+    },
     "items/seoul-busan-explorer/jeju-coast.jpg": {
         "title": "File:Hydrangea macrophylla in front of Seongsan Ilchulbong volcano at blue hour in Jeju Island South Korea.jpg",
         "author": "Basile Morin",
@@ -329,17 +869,41 @@
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Gyeonghoeru_(Royal_Banquet_Hall)_at_Gyeongbokgung_Palace,_Seoul.jpg"
     },
+    "items/sipalay-coves/boat-at-dusk.jpg": {
+        "title": "File:Serendipity.jpg",
+        "author": "RacquelTM",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Serendipity.jpg"
+    },
     "items/sipalay-coves/cove.jpg": {
         "title": "File:Pump boat in Sipalay.jpg",
         "author": "TheTallTexan",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Pump_boat_in_Sipalay.jpg"
     },
+    "items/sipalay-coves/green-inlet.jpg": {
+        "title": "File:The opening.jpg",
+        "author": "Shein25",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:The_opening.jpg"
+    },
     "items/sipalay-sugar-beach/beach.jpg": {
         "title": "File:Sipalay Beach (Negros Occidental, Philippines).jpg",
         "author": "Paolobon140",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Sipalay_Beach_(Negros_Occidental,_Philippines).jpg"
+    },
+    "items/sipalay-sugar-beach/evening-shore.jpg": {
+        "title": "File:SipalayBeach.jpg",
+        "author": "RacquelTM",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:SipalayBeach.jpg"
+    },
+    "items/sipalay-sugar-beach/open-shore.jpg": {
+        "title": "File:Sipalay beach.JPG",
+        "author": "Ana Patricia",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Sipalay_beach.JPG"
     },
     "items/siquijor-island-hopping/cambugahay-falls.jpg": {
         "title": "File:Cambugahay Falls 01.JPG",
@@ -352,6 +916,18 @@
         "author": "Peter V. Sanchez",
         "license": "CC BY-SA 3.0",
         "source": "https://commons.wikimedia.org/wiki/File:Salagdoong_beach.jpg"
+    },
+    "items/sunset-sail/paraw-sail.jpg": {
+        "title": "File:Sunset Borocay White Beach.jpg",
+        "author": "No machine-readable author provided. Magalhães assumed (based on copyright claims).",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Sunset_Borocay_White_Beach.jpg"
+    },
+    "items/sunset-sail/purple-sunset.jpg": {
+        "title": "File:Protected Life.jpg",
+        "author": "Jerche Amada",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Protected_Life.jpg"
     },
     "items/sunset-sail/sunset-boat.jpg": {
         "title": "File:San Juan, Siquijor.jpg",
@@ -376,6 +952,18 @@
         "author": "Judgefloro",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:09447jfKaliligawan_Angat_River_Boats_Pamarawan_Malolos_City_Bulacanfvf_01.JPG"
+    },
+    "items/twin-lakes-balinsasayao/forest-inlet.jpg": {
+        "title": "File:Balinsasayao Twin Lakes Natural Park.jpg",
+        "author": "choypictures",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Balinsasayao_Twin_Lakes_Natural_Park.jpg"
+    },
+    "items/twin-lakes-balinsasayao/kayaks.jpg": {
+        "title": "File:Twin Lakes National Park 2.JPG",
+        "author": "Iloilo Wanderer",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Twin_Lakes_National_Park_2.JPG"
     },
     "items/twin-lakes-balinsasayao/lake.jpg": {
         "title": "File:Lake Balinsasayao.JPG",

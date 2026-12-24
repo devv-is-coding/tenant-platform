@@ -20,7 +20,7 @@ beforeEach(function () {
     useDemoSignIns();
 });
 
-test('the demo seeds three whole agencies, and seeding it again adds nothing', function () {
+test('the demo seeds three whole agencies, and seeding it again only adds what is missing', function () {
     Http::preventStrayRequests();
 
     $counts = function (): array {
@@ -38,7 +38,7 @@ test('the demo seeds three whole agencies, and seeding it again adds nothing', f
 
         return $counts;
     };
-    $agency = ['tours' => 10, 'visas' => 10, 'hotels' => 10, 'photos' => 20, 'bookings' => 15];
+    $agency = ['tours' => 10, 'visas' => 10, 'hotels' => 10, 'photos' => 60, 'bookings' => 15];
     // One super admin, teams of six, five and four, and 15 customers each.
     $expected = ['users' => 61, 'subscription_payments' => 3, 'bayawan' => $agency, 'tenant-360degrees' => $agency, 'zamboanguita' => $agency];
 
@@ -46,6 +46,15 @@ test('the demo seeds three whole agencies, and seeding it again adds nothing', f
 
     expect($counts())->toEqual($expected)
         ->and(array_filter(app(DemoCheck::class)->run(), fn (array $finding): bool => ! $finding['ok']))->toBe([]);
+
+    seed(DemoSeeder::class);
+
+    expect($counts())->toEqual($expected);
+
+    // As on an agency seeded before its listings had more than one picture:
+    // seeding again adds the missing ones and nothing else.
+    $bayawan = Tenant::query()->findOrFail('bayawan');
+    withinTenant($bayawan, fn () => Media::query()->whereNull('featured_for_item_id')->forceDelete());
 
     seed(DemoSeeder::class);
 
