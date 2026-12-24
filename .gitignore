@@ -28,6 +28,10 @@ yarn-error.log
 /scenario_story.md
 /TODO.md
 
+# Demo sign-ins (`demo:reset`, `demo:check --write`): passwords, never committed
+/.env.demo
+/DEMO_ACCOUNTS_AND_CREDENTIALS.md
+
 # Agency SQLite databases the tests create in database/ (not database/seeders/tenant/)
 /database/tenant*
 
