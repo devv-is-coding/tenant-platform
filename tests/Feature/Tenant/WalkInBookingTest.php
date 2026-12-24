@@ -159,3 +159,24 @@ test('the desk asks the listing\'s questions with the dates: a required one left
 
     expect(BookingAnswer::query()->orderBy('id')->pluck('value', 'question_label')->all())->toBe(['Travel insurance?' => 'yes', 'T-shirt size' => 'Large']);
 });
+
+test('the desk refuses a date before today on the agency\'s own calendar', function () {
+    // 1 AM on 3 November in Manila, still the 2nd in UTC.
+    travelTo('2026-11-02 17:00:00');
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $customer = User::factory()->role(Role::Customer)->for($tenant)->create();
+    $room = withinTenant($tenant, fn (): Option => bookableRoom(1));
+
+    walkInDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create())
+        ->set('customer_id', $customer->id)
+        ->call('nextStep')
+        ->set(['option_id' => $room->id, 'quantity' => '1'])
+        ->call('nextStep')
+        ->set(['starts_on' => '2026-11-02', 'ends_on' => '2026-11-04'])
+        ->call('nextStep')
+        ->assertHasErrors(['starts_on' => 'The booking cannot start in the past.'])
+        ->set('starts_on', '2026-11-03')
+        ->call('nextStep')
+        ->assertHasNoErrors()
+        ->assertSet('step', 4);
+});

@@ -715,7 +715,9 @@ option_unavailable`).
 
 Refusals:
 
-- An option that can't be booked: a field error on `lines.N.option_id`.
+- An option that can't be booked, or whose tour has already departed: a field error on
+  `lines.N.option_id`.
+- A date before today, by the agency's calendar: a field error on `lines.N.starts_on`.
 - Not enough left: `409 option_unavailable`, with `error.requested` and `error.available`.
 - Rules of the listing (a stay without dates, too many guests, nights outside the option's limits):
   `422 booking_not_possible`, with the reason in `error.message`.

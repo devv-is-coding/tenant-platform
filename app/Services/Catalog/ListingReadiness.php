@@ -69,8 +69,6 @@ class ListingReadiness
             return null;
         }
 
-        $today = today(Settings::current()->timezone)->toDateString();
-
-        return $departsOn->toDateString() < $today ? $departsOn : null;
+        return $departsOn->toDateString() < Settings::current()->today() ? $departsOn : null;
     }
 }

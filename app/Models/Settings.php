@@ -84,6 +84,15 @@ class Settings extends Model
     }
 
     /**
+     * Get today's date where the agency is, as Y-m-d. The app's own clock is
+     * UTC, whose date can be a day behind or ahead.
+     */
+    public function today(): string
+    {
+        return today($this->timezone)->toDateString();
+    }
+
+    /**
      * Get the URL of the agency's logo, if it has one. Build it inside the
      * agency, like every agency file's URL (Media::urlFor()).
      */

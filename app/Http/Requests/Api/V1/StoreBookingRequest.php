@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Models\Settings;
 use App\Services\Booking\BookingDraftLine;
 use App\ValueObjects\DateRange;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -40,12 +41,22 @@ class StoreBookingRequest extends FormRequest
             'lines' => ['required', 'array', 'min:1', 'max:'.self::MAX_LINES],
             'lines.*.option_id' => ['required', 'integer'],
             'lines.*.quantity' => ['sometimes', 'integer', 'min:1', 'max:50'],
-            'lines.*.starts_on' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'required_with:lines.*.ends_on'],
+            'lines.*.starts_on' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'required_with:lines.*.ends_on', 'after_or_equal:'.Settings::current()->today()],
             'lines.*.ends_on' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'after:lines.*.starts_on'],
             'lines.*.adults' => ['sometimes', 'integer', 'min:1', 'max:50'],
             'lines.*.kids' => ['sometimes', 'integer', 'min:0', 'max:50'],
             'lines.*.answers' => ['sometimes', 'array'],
         ];
+    }
+
+    /**
+     * Get the messages for the rules, worded as at the desk.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['lines.*.starts_on.after_or_equal' => __('The booking cannot start in the past.')];
     }
 
     /**

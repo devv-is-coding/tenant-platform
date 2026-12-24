@@ -11,11 +11,13 @@ use App\Models\InventoryBatch;
 use App\Models\Item;
 use App\Models\Media;
 use App\Models\Option;
+use App\Models\Settings;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Testing\TestResponse;
 
 use function Pest\Laravel\json;
+use function Pest\Laravel\travelTo;
 
 /**
  * Call the agency's API as the token's customer, with any extra headers.
@@ -42,6 +44,8 @@ function bookFromApp(Tenant $tenant, string $token, Option $option, array $line 
 }
 
 beforeEach(function () {
+    // Before the seat's tour departs, 1 December (seatOnTour()).
+    travelTo('2026-11-02 04:00:00');
     $this->agency = tenantOnDomain(tier: PlanTier::Basic);
     $this->customer = User::factory()->role(Role::Customer)->for($this->agency)->create(['contact_number' => '09171234567']);
     $this->token = $this->customer->createToken('Pixel 8', ['agency:'.$this->agency->id])->plainTextToken;
@@ -166,6 +170,38 @@ test('a room given only its check-in is refused with the reason', function () {
     bookFromApp($this->agency, $this->token, $room, ['starts_on' => '2027-01-10'])
         ->assertUnprocessable()
         ->assertJsonPath('error.code', 'booking_not_possible');
+});
+
+test('a stay or a package cannot start before today, on the agency\'s own calendar', function () {
+    [$room, $package] = withinTenant($this->agency, function (): array {
+        Settings::current()->update(['timezone' => 'Asia/Manila']);
+        $package = Option::factory()->for(Item::factory()->published()->create(['item_type' => ItemType::Hotel]))->create();
+        InventoryBatch::factory()->for($package)->create(['quantity' => 5]);
+
+        return [bookableRoom(), $package];
+    });
+
+    // 1 AM on 3 November in Manila, still the 2nd in UTC.
+    travelTo('2026-11-02 17:00:00');
+
+    bookFromApp($this->agency, $this->token, $room, ['starts_on' => '2026-11-02', 'ends_on' => '2026-11-04'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['lines.0.starts_on' => 'The booking cannot start in the past.']);
+    bookFromApp($this->agency, $this->token, $package, ['starts_on' => '2026-11-02'], 'key-2')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('lines.0.starts_on');
+    bookFromApp($this->agency, $this->token, $room, ['starts_on' => '2026-11-03', 'ends_on' => '2026-11-05'], 'key-3')->assertCreated();
+    bookFromApp($this->agency, $this->token, $package, ['starts_on' => '2026-11-03'], 'key-4')->assertCreated();
+});
+
+test('a tour is booked up to the day it departs, and refused once it has left', function () {
+    travelTo('2026-12-01 04:00:00');
+    bookFromApp($this->agency, $this->token, $this->seat)->assertCreated();
+
+    travelTo('2026-12-02 04:00:00');
+    bookFromApp($this->agency, $this->token, $this->seat, key: 'key-2')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['lines.0.option_id' => 'This tour has already departed.']);
 });
 
 test('a customer sees only their own bookings', function () {
