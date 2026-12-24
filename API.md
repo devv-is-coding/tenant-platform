@@ -887,12 +887,13 @@ Marks the whole feed read. `204`.
 
 **Plan:** `chat`. No token needed: it holds only what the agency publishes.
 
-The facts the app's AI assistant answers from. Give `instructions` to the model as its system
-instruction, and the rest as the facts.
+The facts the app's AI assistant answers from, and the model to ask. Give `instructions` to the
+model as its system instruction, and the rest, without `model`, as the facts.
 
 ```json
 {
   "data": {
+    "model": "gemini-3.5-flash-lite",
     "instructions": "You are the assistant in Dumaguete Tours' app. Answer only from the facts given here…",
     "agency": {
       "name": "Dumaguete Tours",
@@ -916,7 +917,9 @@ instruction, and the rest as the facts.
 }
 ```
 
-`from_price` is the cheapest available option, or `null` when the listing has none.
+- **`model`:** the Gemini model to ask, by the name Firebase AI Logic takes. Never empty. It changes
+  when Google retires the one in use, so use what this answers rather than a name built into the app.
+- **`listings[].from_price`:** the cheapest available option, or `null` when the listing has none.
 
 ### Chat with the agency
 

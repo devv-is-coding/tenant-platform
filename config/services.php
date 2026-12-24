@@ -46,6 +46,12 @@ return [
         ],
     ],
 
+    // The Gemini model the app's assistant asks, sent with GET assistant/context,
+    // so replacing one Google retires needs no new release of the app.
+    'assistant' => [
+        'model' => env('ASSISTANT_MODEL') ?: 'gemini-3.5-flash-lite',
+    ],
+
     // The secret a free cron service sends to wake the app and run the
     // scheduled jobs that are due (ScheduledJobsPingController). Unset, the
     // ping is off.
