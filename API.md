@@ -640,6 +640,7 @@ A booking:
   "payment_status": "unpaid",
   "fulfilment_status": "not_started",
   "rejection_reason": null,
+  "reviewed": false,
   "total": { "amount_minor": 99800, "currency": "PHP", "formatted": "₱998.00" },
   "amount_paid": { "amount_minor": 0, "currency": "PHP", "formatted": "₱0.00" },
   "amount_refunded": { "amount_minor": 0, "currency": "PHP", "formatted": "₱0.00" },
@@ -665,6 +666,8 @@ A booking:
   `rejection_reason`), `cancelled` or `expired`.
 - **`payment_status`:** `unpaid`, `partially_paid`, `paid`, `refunded` or `partially_refunded`.
 - **`fulfilment_status`:** `not_started`, `checked_in`, `completed` or `no_show`.
+- **`reviewed`:** `true` once the customer has reviewed the booking, on any phone, and still after
+  the agency hides or deletes the review. Hide "Leave a review" then: a second one is refused.
 - **`balance`:** what is still owed.
 - **`refunds`:** the money asked back, oldest first (see *Refunds*).
 - **`lines[].starts_on`, `ends_on`:** a tour's departure and return, a stay's check-in and check-out,
