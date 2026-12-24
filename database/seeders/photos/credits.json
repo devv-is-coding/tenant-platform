@@ -29,12 +29,6 @@
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Tortuga_verde_(Chelonia_mydas),_Anilao,_Filipinas,_2023-08-22,_DD_257.jpg"
     },
-    "items/australia-visitor-visa/sydney-harbour.jpg": {
-        "title": "File:Sydney Opera House - Dec 2008.jpg",
-        "author": "Diliff",
-        "license": "CC BY-SA 3.0",
-        "source": "https://commons.wikimedia.org/wiki/File:Sydney_Opera_House_-_Dec_2008.jpg"
-    },
     "items/bayawan-fisherfolk/push-net-fishing.jpg": {
         "title": "File:Push net fishing at Bayawan City Boulevard.jpg",
         "author": "Jennifer M. Real",
@@ -76,12 +70,6 @@
         "author": "Lady01v",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Chocolate_Hills_Bohol_2.jpg"
-    },
-    "items/china-tourist-visa/great-wall.jpg": {
-        "title": "File:Great Wall of China July 2006.JPG",
-        "author": "Velatrix",
-        "license": "CC0",
-        "source": "https://commons.wikimedia.org/wiki/File:Great_Wall_of_China_July_2006.JPG"
     },
     "items/dauin-beach-villas/pool.jpg": {
         "title": "File:Swimming Pool in a hotel in Tamil Nadu 03.jpg",
@@ -251,12 +239,6 @@
         "license": "CC BY 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Tokyo_Tower,_Minato_City.jpg"
     },
-    "items/japan-evisa/passport-stamp.jpg": {
-        "title": "File:Ukraine entry stamp Boryspil.jpg",
-        "author": "Cpenyak787",
-        "license": "CC BY-SA 4.0",
-        "source": "https://commons.wikimedia.org/wiki/File:Ukraine_entry_stamp_Boryspil.jpg"
-    },
     "items/lake-balanan/lake-balanan.jpg": {
         "title": "File:Resulted from a 1925 6.8 magnitude earthquake which caused but formed this amazing attraction in Negros Oriental the beautiful Balanan Lake.jpg",
         "author": "Sonny Janipin",
@@ -335,12 +317,6 @@
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Pulangbato_Falls_02.jpg"
     },
-    "items/schengen-visa-assistance/eiffel-tower.jpg": {
-        "title": "File:Paris - The Eiffel Tower in spring - 2307.jpg",
-        "author": "Jorge Royan",
-        "license": "CC BY-SA 3.0",
-        "source": "https://commons.wikimedia.org/wiki/File:Paris_-_The_Eiffel_Tower_in_spring_-_2307.jpg"
-    },
     "items/seoul-busan-explorer/jeju-coast.jpg": {
         "title": "File:Hydrangea macrophylla in front of Seongsan Ilchulbong volcano at blue hour in Jeju Island South Korea.jpg",
         "author": "Basile Morin",
@@ -352,12 +328,6 @@
         "author": "Frank Schulenburg",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Gyeonghoeru_(Royal_Banquet_Hall)_at_Gyeongbokgung_Palace,_Seoul.jpg"
-    },
-    "items/singapore-evisa/marina-bay.jpg": {
-        "title": "File:ArtScience Museum, Marina Bay Sands, Singapore.jpg",
-        "author": "Basile Morin",
-        "license": "CC BY-SA 4.0",
-        "source": "https://commons.wikimedia.org/wiki/File:ArtScience_Museum,_Marina_Bay_Sands,_Singapore.jpg"
     },
     "items/sipalay-coves/cove.jpg": {
         "title": "File:Pump boat in Sipalay.jpg",
@@ -383,23 +353,11 @@
         "license": "CC BY-SA 3.0",
         "source": "https://commons.wikimedia.org/wiki/File:Salagdoong_beach.jpg"
     },
-    "items/south-korea-evisa/keta-approval.jpg": {
-        "title": "File:Namsan Tower sunset, Seoul.jpg",
-        "author": "Rtflakfizer",
-        "license": "CC BY-SA 4.0",
-        "source": "https://commons.wikimedia.org/wiki/File:Namsan_Tower_sunset,_Seoul.jpg"
-    },
     "items/sunset-sail/sunset-boat.jpg": {
         "title": "File:San Juan, Siquijor.jpg",
         "author": "Jerche Amada",
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:San_Juan,_Siquijor.jpg"
-    },
-    "items/taiwan-evisa/taipei-101.jpg": {
-        "title": "File:Taipei Taiwan Taipei-101-Tower-01.jpg",
-        "author": "CEphoto, Uwe Aranas",
-        "license": "CC BY-SA 3.0",
-        "source": "https://commons.wikimedia.org/wiki/File:Taipei_Taiwan_Taipei-101-Tower-01.jpg"
     },
     "items/tanjay-heritage-hotel/courtyard.jpg": {
         "title": "File:Jose Ledesma Ancestral house mark.jpg",
@@ -424,18 +382,6 @@
         "author": "Mike Gonzalez (TheCoffee)",
         "license": "CC BY-SA 3.0",
         "source": "https://commons.wikimedia.org/wiki/File:Lake_Balinsasayao.JPG"
-    },
-    "items/uk-visitor-visa/tower-bridge.jpg": {
-        "title": "File:Tower Bridge London Dusk Feb 2006.jpg",
-        "author": "Diliff",
-        "license": "CC BY-SA 3.0",
-        "source": "https://commons.wikimedia.org/wiki/File:Tower_Bridge_London_Dusk_Feb_2006.jpg"
-    },
-    "items/vietnam-evisa/ha-long-bay.jpg": {
-        "title": "File:Halong Bay in Vietnam.jpg",
-        "author": "Thomas Hirsch / User:Ravn",
-        "license": "CC BY-SA 3.0",
-        "source": "https://commons.wikimedia.org/wiki/File:Halong_Bay_in_Vietnam.jpg"
     },
     "items/zamboanguita-dive-resort/beachfront.jpg": {
         "title": "File:Dauin beach 2.jpg",
