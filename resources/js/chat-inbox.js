@@ -10,6 +10,7 @@ import { getAuth, signInWithCustomToken } from 'firebase/auth';
 import {
     addDoc,
     collection,
+    doc,
     getFirestore,
     onSnapshot,
     orderBy,
@@ -51,21 +52,22 @@ async function signIn(app, tokenUrl) {
 
 /**
  * Open one chat's messages: `onMessages` is called with the full list, oldest
- * first, every time it changes. Resolves to `{ uid, send(text), close() }`.
+ * first, every time it changes, and `onEnded` once if an `open` chat ends, by
+ * the header the server writes at `chatPath`. Resolves to `{ uid, send(text), close() }`.
  */
-export async function openChat({ config, tokenUrl, chatPath }, onMessages, onError) {
+export async function openChat({ config, tokenUrl, chatPath, open }, onMessages, onError, onEnded) {
     const app = firebaseApp(config);
     const user = await signIn(app, tokenUrl);
     const messages = collection(getFirestore(app), chatPath, 'messages');
 
-    const stop = onSnapshot(
+    const stopMessages = onSnapshot(
         query(messages, orderBy('sent_at')),
         (snapshot) => {
-            onMessages(snapshot.docs.map((doc) => {
-                const data = doc.data({ serverTimestamps: 'estimate' });
+            onMessages(snapshot.docs.map((message) => {
+                const data = message.data({ serverTimestamps: 'estimate' });
 
                 return {
-                    id: doc.id,
+                    id: message.id,
                     sender: data.sender,
                     text: data.text,
                     sentAt: data.sent_at?.toDate() ?? null,
@@ -75,9 +77,22 @@ export async function openChat({ config, tokenUrl, chatPath }, onMessages, onErr
         onError,
     );
 
+    // Losing this one only means the page learns of the end on its next request.
+    const stopHeader = open
+        ? onSnapshot(doc(getFirestore(app), chatPath), (header) => {
+            if (header.data()?.status === 'closed') {
+                stopHeader();
+                onEnded();
+            }
+        }, () => {})
+        : () => {};
+
     return {
         uid: user.uid,
         send: (text) => addDoc(messages, { sender: user.uid, text, sent_at: serverTimestamp() }),
-        close: stop,
+        close: () => {
+            stopMessages();
+            stopHeader();
+        },
     };
 }

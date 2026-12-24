@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Chat\CloseChatAction;
 use App\Enums\ChatRequestStatus;
 use App\Enums\PlanTier;
 use App\Enums\Role;
@@ -117,16 +118,38 @@ test('accepting a waiting chat makes it mine', function () {
     Bus::assertDispatched(SyncChatHeader::class);
 });
 
-test('a chat a colleague already took cannot be accepted', function () {
+test('accepting a chat a colleague already took says so and refreshes the list', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Advanced);
     $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
     $colleague = User::factory()->role(Role::Staff)->for($tenant)->create();
     tenancy()->initialize($tenant);
-    $chat = ChatRequest::factory()->acceptedBy($colleague)->create();
+    $chat = waitingChat($tenant);
+    $inbox = chatInbox($tenant, $staff)->assertSee('Waiting (1)');
+    $chat->update(['status' => ChatRequestStatus::Active]);
+    $chat->forceFill(['accepted_by' => $colleague->id, 'accepted_at' => now()])->save();
 
-    chatInbox($tenant, $staff)->call('accept', $chat->public_id)->assertForbidden();
+    $inbox->call('accept', $chat->public_id)
+        ->assertOk()
+        ->assertHasErrors('chat')
+        ->assertSee('This chat is no longer waiting.')
+        ->assertSee('Waiting (0)');
 
     expect($chat->fresh()?->accepted_by)->toBe($colleague->id);
+});
+
+test('accepting a chat the customer withdrew says so', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $staff = User::factory()->role(Role::Staff)->for($tenant)->create();
+    tenancy()->initialize($tenant);
+    $chat = waitingChat($tenant);
+    $inbox = chatInbox($tenant, $staff);
+    $chat->update(['status' => ChatRequestStatus::Cancelled, 'open_for_customer_id' => null]);
+
+    $inbox->call('accept', $chat->public_id)
+        ->assertOk()
+        ->assertSee('This chat is no longer waiting.');
+
+    expect($chat->fresh()?->status)->toBe(ChatRequestStatus::Cancelled);
 });
 
 test('when two take a chat at once, the second is told someone else took it', function () {
@@ -171,6 +194,58 @@ test('the member of staff who took a chat ends it, and it moves to closed', func
     expect($chat->fresh())
         ->status->toBe(ChatRequestStatus::Closed)
         ->closed_by->toBe($staff->id);
+});
+
+test('closing a chat the customer already ended shows it as ended, still ended by the customer', function () {
+    config([
+        'services.firebase.project_id' => 'demo-project',
+        'services.firebase.web.api_key' => 'web-key',
+        'services.firebase.web.auth_domain' => 'demo-project.firebaseapp.com',
+        'services.firebase.web.app_id' => '1:123:web:abc',
+    ]);
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
+    tenancy()->initialize($tenant);
+    $customer = chatCustomer($tenant, 'Maria Santos');
+    $chat = ChatRequest::factory()->acceptedBy($manager)->for($customer, 'customer')->create();
+    $inbox = chatInbox($tenant, $manager)->call('open', $chat->public_id)->assertSee('data-test="close-chat"', false);
+    app(CloseChatAction::class)->handle($customer, $chat);
+
+    $inbox->call('close')
+        ->assertOk()
+        ->assertHasNoErrors()
+        ->assertSet('tab', 'closed')
+        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === 'The customer ended this chat.')
+        ->assertSee('data-test="chat-ended"', false)
+        ->assertDontSee('data-test="close-chat"', false);
+
+    expect($chat->fresh()?->closed_by)->toBe($customer->id);
+});
+
+test('when the customer ends the open chat, the page catches up and says the customer ended it', function () {
+    config([
+        'services.firebase.project_id' => 'demo-project',
+        'services.firebase.web.api_key' => 'web-key',
+        'services.firebase.web.auth_domain' => 'demo-project.firebaseapp.com',
+        'services.firebase.web.app_id' => '1:123:web:abc',
+    ]);
+    $tenant = tenantOnDomain(tier: PlanTier::Advanced);
+    $manager = User::factory()->role(Role::Manager)->for($tenant)->create();
+    tenancy()->initialize($tenant);
+    $customer = chatCustomer($tenant, 'Maria Santos');
+    $chat = ChatRequest::factory()->acceptedBy($manager)->for($customer, 'customer')->create();
+    $inbox = chatInbox($tenant, $manager)->set('tab', 'mine')->call('open', $chat->public_id);
+
+    // Told too soon, while the chat is still open, nothing changes.
+    $inbox->call('chatEnded')->assertSet('tab', 'mine')->assertNotDispatched('toast-show');
+
+    app(CloseChatAction::class)->handle($customer, $chat);
+
+    $inbox->call('chatEnded')
+        ->assertSet('tab', 'closed')
+        ->assertDispatched('toast-show')
+        ->assertSee('data-test="chat-ended"', false)
+        ->assertSeeInOrder(['Mine (0)', 'The customer ended this chat.']);
 });
 
 test('without the firebase web settings the pane says chat is not set up yet', function () {
