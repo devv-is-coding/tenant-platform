@@ -18,6 +18,7 @@ use App\Models\Settings;
 use App\Models\Tenant;
 use App\Models\TourProfile;
 use App\Models\User;
+use App\Models\VisaProfile;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -453,6 +454,24 @@ test('the gallery tells the writer what it still needs: a first image to feature
     'an empty gallery' => [0, false, 'Add a featured image', 'Feature one of the images'],
     'images, none featured' => [2, false, 'Feature one of the images', 'Add a featured image'],
     'a featured image' => [1, true, 'Drop more files here', 'Feature one of the images'],
+]);
+
+test('a visa\'s page asks for no picture, and says one is optional', function (int $images, string $says) {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $visa = withinTenant($tenant, function () use ($images): Item {
+        $visa = Item::factory()->visa()->create();
+        VisaProfile::factory()->for($visa)->create();
+        Media::factory()->count($images)->for($visa)->create();
+
+        return $visa;
+    });
+
+    listingPage($tenant, User::factory()->role(Role::Staff)->for($tenant)->create(), ['listing' => $visa->id])
+        ->assertSee(['At least one option on sale', $says])
+        ->assertDontSee(['A featured image', 'cannot be sent without it']);
+})->with([
+    'an empty gallery' => [0, 'A visa needs no picture.'],
+    'images, none featured' => [1, 'Feature one of the images if you want it to lead the listing in the app.'],
 ]);
 
 test('a featured image leads the aside, above sending', function () {

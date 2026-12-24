@@ -25,6 +25,7 @@ bootstrap/cache/*.php
 .env
 .env.*
 !.env.example
+DEMO_ACCOUNTS_AND_CREDENTIALS.md
 auth.json
 
 database/database.sqlite

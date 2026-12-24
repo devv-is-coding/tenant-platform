@@ -171,6 +171,23 @@ function cleanUpTenancy(): void
 }
 
 /**
+ * Give the demo seeders and commands the sign-ins they read from the
+ * environment, which has none here.
+ */
+function useDemoSignIns(): void
+{
+    config(['demo' => [
+        'super_admin' => ['email' => 'owner@example.com', 'password' => 'Owner-password-1'],
+        'passwords' => [
+            'admin' => 'Admin-password-1',
+            'manager' => 'Manager-password-1',
+            'staff' => 'Staff-password-1',
+            'customer' => 'Customer-password-1',
+        ],
+    ]]);
+}
+
+/**
  * Make sure a deleted agency's SQLite database file is really gone.
  *
  * stancl's delete swallows a failed unlink(), and on Windows unlink() fails

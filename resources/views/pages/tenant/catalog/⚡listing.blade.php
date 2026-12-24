@@ -1057,9 +1057,11 @@ new #[Title('Listing')] class extends Component {
             ],
             default => [
                 'heading' => __('Remove :file from the gallery?', ['file' => $target->file_name]),
-                'text' => $target->featured_for_item_id !== null
-                    ? __('The file is deleted for good, and the listing has no featured image until you feature another. A listing needs one to be sent.')
-                    : __('The file is deleted for good. To show it again, upload it again.'),
+                'text' => match (true) {
+                    $target->featured_for_item_id === null => __('The file is deleted for good. To show it again, upload it again.'),
+                    $this->current()->item_type->needsFeaturedImage() => __('The file is deleted for good, and the listing has no featured image until you feature another. A listing needs one to be sent.'),
+                    default => __('The file is deleted for good, and the listing has no featured image until you feature another.'),
+                },
                 'button' => __('Remove file'),
             ],
         };
@@ -1750,7 +1752,9 @@ new #[Title('Listing')] class extends Component {
                         @if ($this->canEdit && $this->featuredImage === null)
                             <flux:text class="flex items-start gap-2" data-test="gallery-feature-hint" wire:key="gallery-feature-hint">
                                 <flux:icon.star variant="mini" class="mt-0.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
-                                {{ __('Feature one of the images: it leads the listing in the app, and the listing cannot be sent without it.') }}
+                                {{ $this->listing->item_type->needsFeaturedImage()
+                                    ? __('Feature one of the images: it leads the listing in the app, and the listing cannot be sent without it.')
+                                    : __('Feature one of the images if you want it to lead the listing in the app.') }}
                             </flux:text>
                         @endif
 
@@ -1812,6 +1816,7 @@ new #[Title('Listing')] class extends Component {
 
                     @if ($this->canEdit)
                         @php($galleryEmpty = $this->gallery->isEmpty())
+                        @php($needsImage = $this->listing->item_type->needsFeaturedImage())
 
                         {{--
                             A drop zone around the file input (UX-8): a drop hands its files to the input, so Livewire uploads them as if chosen.
@@ -1857,11 +1862,13 @@ new #[Title('Listing')] class extends Component {
                                 data-test="gallery-drop-zone"
                             >
                                 <flux:icon.arrow-up-tray class="text-zinc-400 dark:text-zinc-500" />
-                                <span class="text-sm font-medium text-zinc-800 dark:text-white">{{ $galleryEmpty ? __('Add a featured image') : __('Add to the gallery') }}</span>
+                                <span class="text-sm font-medium text-zinc-800 dark:text-white">{{ $galleryEmpty && $needsImage ? __('Add a featured image') : __('Add to the gallery') }}</span>
                                 <flux:text size="sm" class="max-w-sm">
-                                    {{ $galleryEmpty
-                                        ? __('Drop photos here, or choose them, then feature one: it leads the listing in the app, and the listing cannot be sent without it.')
-                                        : __('Drop more files here, or choose them.') }}
+                                    {{ match (true) {
+                                        ! $galleryEmpty => __('Drop more files here, or choose them.'),
+                                        $needsImage => __('Drop photos here, or choose them, then feature one: it leads the listing in the app, and the listing cannot be sent without it.'),
+                                        default => __('A visa needs no picture. To add one anyway, drop it here or choose it.'),
+                                    } }}
                                 </flux:text>
                                 <flux:button as="div" size="sm" icon="photo" class="mt-1" aria-hidden="true">{{ __('Choose files') }}</flux:button>
                                 <flux:text size="sm" id="listing-gallery-formats" class="mt-1">{{ __('PNG, JPEG or WebP up to 5 MB, MP4 up to 50 MB, PDF up to 10 MB.') }}</flux:text>
@@ -1875,7 +1882,7 @@ new #[Title('Listing')] class extends Component {
                                     aria-label="{{ __('Add to the gallery') }}"
                                     aria-describedby="listing-gallery-formats"
                                     x-bind:disabled="uploading"
-                                    @if (! $this->gallery->contains('media_type', MediaType::Image)) data-readiness-control @endif
+                                    @if ($needsImage && ! $this->gallery->contains('media_type', MediaType::Image)) data-readiness-control @endif
                                 />
                             </label>
 

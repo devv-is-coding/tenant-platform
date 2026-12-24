@@ -39,6 +39,16 @@ enum ItemType: int
     }
 
     /**
+     * Determine if a listing of this type needs a featured image to be sent
+     * for approval or published. A tour and a hotel are chosen by how they
+     * look; a visa is help with an application, so a picture is optional.
+     */
+    public function needsFeaturedImage(): bool
+    {
+        return $this !== self::Visa;
+    }
+
+    /**
      * Get the profile table that carries this type's typed attributes.
      */
     public function profileTable(): string
