@@ -8,6 +8,7 @@ use App\Enums\Role;
 use App\Events\ListingDecided;
 use App\Models\AuditEvent;
 use App\Models\Item;
+use App\Models\Option;
 use App\Models\Settings;
 use App\Models\Tenant;
 use App\Models\TourProfile;
@@ -166,6 +167,19 @@ test('a listing missing what it needs is not sent, and says what is missing', fu
         return $item;
     }, 'a featured image'],
 ]);
+
+test('a visa goes from draft to on sale without a picture', function () {
+    $tenant = catalogAgency();
+    $visa = Item::factory()->visa()->create();
+    Option::factory()->for($visa)->create();
+    $approval = app(ListingApprovalAction::class);
+
+    $approval->submit(User::factory()->role(Role::Staff)->for($tenant)->create(), $visa);
+    $approval->approveAndPublish(User::factory()->role(Role::Manager)->for($tenant)->create(), $visa);
+
+    expect($visa->fresh()?->item_status)->toBe(ItemStatus::Published)
+        ->and($visa->media()->exists())->toBeFalse();
+});
 
 test('a tour that has already left is not sent, approved or put on sale, and says why', function (Closure $makeItem, string $step, string $message) {
     $tenant = catalogAgency();

@@ -88,13 +88,17 @@ class ItemFactory extends Factory
 
     /**
      * Indicate that the item has what sending it needs (ListingReadiness):
-     * an option on sale, a featured image and, for a tour, a stop.
+     * an option on sale, a featured image unless it is a visa and, for a
+     * tour, a stop.
      */
     public function readyToSend(): static
     {
         return $this->afterCreating(function (Item $item): void {
             Option::factory()->for($item)->create();
-            Media::factory()->for($item)->featured()->create();
+
+            if ($item->item_type->needsFeaturedImage()) {
+                Media::factory()->for($item)->featured()->create();
+            }
 
             if ($item->item_type->allowsItinerary()) {
                 ItineraryStop::factory()->for($item)->create();
