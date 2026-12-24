@@ -12,6 +12,7 @@ use App\Enums\InventoryBatchReason;
 use App\Enums\ItemType;
 use App\Enums\Role;
 use App\Models\Item;
+use App\Models\Media;
 use App\Models\Tenant;
 use App\Models\User;
 use Closure;
@@ -38,17 +39,20 @@ abstract class ListingSeeder extends DemoAgencySeeder
      * that name, even a deleted one. All of it or none, so a run that stops
      * halfway leaves no half-written listing to skip next time.
      *
-     * @param  array<string, mixed>  $details  what the listing form asks for
+     * @param  array{name: string, ...}  $details  what the listing form asks for
      * @param  Closure(User, Item): void  $complete  adds what this type needs before it can be sent
      */
     protected function publish(Tenant $tenant, ItemType $type, array $details, int $position, Closure $complete): void
     {
+        $staff = $this->team($tenant, Role::Staff);
+        $writer = $staff[$position % count($staff)];
+
         if (Item::withTrashed()->where('name', $details['name'])->exists()) {
+            $this->completeGallery($writer, $details['name']);
+
             return;
         }
 
-        $staff = $this->team($tenant, Role::Staff);
-        $writer = $staff[$position % count($staff)];
         $manager = $this->team($tenant, Role::Manager)[0];
         $writtenAt = $this->daysFromToday(-self::LISTED_DAYS_AGO + $position, 9);
 
@@ -84,16 +88,50 @@ abstract class ListingSeeder extends DemoAgencySeeder
     }
 
     /**
-     * Upload a bundled photo to the listing's gallery and feature it.
+     * Fill the listing's gallery: the photo that leads it, then the others.
      */
     protected function picture(Item $item, string $photo, string $description): void
+    {
+        $this->upload($item, $photo, $description)->markAsFeatured();
+
+        foreach (DemoAgencies::galleryOf($item->name) as $other => $shows) {
+            $this->upload($item, $other, $shows);
+        }
+    }
+
+    /**
+     * Add the pictures a listing seeded earlier lacks, such as when the demo
+     * gained some since. A deleted listing is left alone.
+     */
+    private function completeGallery(User $writer, string $name): void
+    {
+        $item = Item::query()->where('name', $name)->first();
+
+        if ($item === null) {
+            return;
+        }
+
+        $shown = Media::withTrashed()->where('item_id', $item->id)->pluck('file_name')->all();
+
+        foreach (DemoAgencies::galleryOf($name) as $photo => $shows) {
+            if (! in_array(basename($photo), $shown, true)) {
+                $this->as($writer, now()->toImmutable(), fn (): Media => $this->upload($item, $photo, $shows));
+            }
+        }
+    }
+
+    /**
+     * Upload a bundled photo to the end of the listing's gallery.
+     */
+    private function upload(Item $item, string $photo, string $description): Media
     {
         // `test: true` lets a file from the disk stand in for an upload.
         $file = new UploadedFile(DemoAgencies::photoPath($photo), basename($photo), 'image/jpeg', test: true);
 
         $media = $this->storeMedia->handle($item, ['file' => $file]);
         $media->update(['description' => $description]);
-        $media->markAsFeatured();
+
+        return $media;
     }
 
     /**

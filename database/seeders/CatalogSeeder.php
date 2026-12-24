@@ -476,9 +476,7 @@ class CatalogSeeder extends Seeder
                     'requirements' => ['Valid passport (6+ months)', 'Proof of funds', 'Return ticket', 'Completed application form'],
                 ],
                 'stops' => [],
-                'media' => [
-                    ['path' => 'items/japan-evisa/passport-stamp.jpg', 'file_name' => 'passport-stamp.jpg', 'featured' => true, 'description' => 'An entry stamp in a passport'],
-                ],
+                'media' => [],
                 'options' => [
                     ['name' => 'e-Visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 49900],
                     ['name' => 'In-person appointment', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 49900],
@@ -566,9 +564,7 @@ class CatalogSeeder extends Seeder
                     'requirements' => ['Valid passport (6+ months)', 'Bank statements for the last 6 months', 'Certificate of employment', 'Travel itinerary'],
                 ],
                 'stops' => [],
-                'media' => [
-                    ['path' => 'items/australia-visitor-visa/sydney-harbour.jpg', 'file_name' => 'sydney-harbour.jpg', 'featured' => true, 'description' => 'The Sydney Opera House lit up on the harbour at night'],
-                ],
+                'media' => [],
                 'options' => [
                     ['name' => 'Tourist stream', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 89900],
                     ['name' => 'Business visitor stream', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 119900],
@@ -648,9 +644,7 @@ class CatalogSeeder extends Seeder
                     'requirements' => ['Valid passport', 'Proof of funds', 'Confirmed round-trip ticket'],
                 ],
                 'stops' => [],
-                'media' => [
-                    ['path' => 'items/south-korea-evisa/keta-approval.jpg', 'file_name' => 'keta-approval.jpg', 'featured' => true, 'description' => 'N Seoul Tower against a golden sunset'],
-                ],
+                'media' => [],
                 'options' => [
                     ['name' => 'K-ETA', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 39900],
                     ['name' => 'Express Processing', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 59900],
@@ -819,9 +813,7 @@ class CatalogSeeder extends Seeder
                     'requirements' => ['Valid passport (6+ months)', 'Proof of funds', 'Return ticket'],
                 ],
                 'stops' => [],
-                'media' => [
-                    ['path' => 'items/taiwan-evisa/taipei-101.jpg', 'file_name' => 'taipei-101.jpg', 'featured' => true, 'description' => 'Taipei 101 rising above the city in the evening light'],
-                ],
+                'media' => [],
                 'options' => [
                     ['name' => 'e-Visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 45900],
                     ['name' => 'Expedited e-Visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 65900],
@@ -884,9 +876,7 @@ class CatalogSeeder extends Seeder
                     'requirements' => ['Valid passport (6+ months)', 'Hotel bookings', 'Return ticket', 'Bank certificate'],
                 ],
                 'stops' => [],
-                'media' => [
-                    ['path' => 'items/china-tourist-visa/great-wall.jpg', 'file_name' => 'great-wall.jpg', 'featured' => false, 'description' => 'The Great Wall winding over green mountains'],
-                ],
+                'media' => [],
                 'options' => [
                     ['name' => 'Single entry', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 69900],
                 ],
@@ -984,9 +974,7 @@ class CatalogSeeder extends Seeder
                     'requirements' => ['Valid passport (6+ months)', 'Proof of funds', 'Return ticket'],
                 ],
                 'stops' => [],
-                'media' => [
-                    ['path' => 'items/singapore-evisa/marina-bay.jpg', 'file_name' => 'marina-bay.jpg', 'featured' => true, 'description' => 'The lotus-shaped ArtScience Museum on Marina Bay'],
-                ],
+                'media' => [],
                 'options' => [
                     ['name' => 'e-Visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 42900],
                     ['name' => 'Express Processing', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 62900],
@@ -1074,9 +1062,7 @@ class CatalogSeeder extends Seeder
                     'requirements' => ['Valid passport (3+ months past the trip)', 'Travel insurance', 'Proof of accommodation', 'Bank statements'],
                 ],
                 'stops' => [],
-                'media' => [
-                    ['path' => 'items/schengen-visa-assistance/eiffel-tower.jpg', 'file_name' => 'eiffel-tower.jpg', 'featured' => true, 'description' => 'The Eiffel Tower framed by spring blossoms'],
-                ],
+                'media' => [],
                 'options' => [
                     ['name' => 'Short-stay visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 99900],
                 ],
@@ -1154,9 +1140,7 @@ class CatalogSeeder extends Seeder
                     'requirements' => ['Valid passport (6+ months)', 'Passport-size photo', 'Return ticket'],
                 ],
                 'stops' => [],
-                'media' => [
-                    ['path' => 'items/vietnam-evisa/ha-long-bay.jpg', 'file_name' => 'ha-long-bay.jpg', 'featured' => true, 'description' => 'Limestone islands rising from the water of Ha Long Bay'],
-                ],
+                'media' => [],
                 'options' => [
                     ['name' => 'e-Visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 34900],
                     ['name' => 'Express Processing', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 54900],
@@ -1244,9 +1228,7 @@ class CatalogSeeder extends Seeder
                     'requirements' => ['Valid passport', 'Bank statements for the last 6 months', 'Proof of employment', 'Travel itinerary'],
                 ],
                 'stops' => [],
-                'media' => [
-                    ['path' => 'items/uk-visitor-visa/tower-bridge.jpg', 'file_name' => 'tower-bridge.jpg', 'featured' => true, 'description' => 'Tower Bridge lit up over the Thames at dusk'],
-                ],
+                'media' => [],
                 'options' => [
                     ['name' => 'Standard visitor visa', 'mode' => AvailabilityMode::Unlimited, 'price_minor' => 109900],
                 ],

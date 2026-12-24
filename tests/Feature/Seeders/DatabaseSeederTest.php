@@ -3,6 +3,7 @@
 use App\Enums\AuditAction;
 use App\Enums\InventoryBatchReason;
 use App\Enums\ItemStatus;
+use App\Enums\ItemType;
 use App\Enums\Role;
 use App\Models\AuditEvent;
 use App\Models\HotelProfile;
@@ -100,6 +101,17 @@ test('every agency seeds a listing in each status, with the history that led to 
                 expect($trail)->toBe($trailOf[$item->item_status->value], "{$tenant->id}'s {$item->name} has the wrong history");
             }
         });
+    });
+});
+
+test('no seeded visa has a picture, while other listings do', function () {
+    seed(DatabaseSeeder::class);
+
+    Tenant::query()->each(function (Tenant $tenant): void {
+        $types = withinTenant($tenant, fn (): array => Item::query()->whereHas('media')->get()->pluck('item_type')->unique()->all());
+
+        expect($types)->not->toBeEmpty("{$tenant->id} has no listing with a picture")
+            ->and($types)->not->toContain(ItemType::Visa);
     });
 });
 
