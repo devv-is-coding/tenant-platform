@@ -32,6 +32,10 @@ use Illuminate\Support\Carbon;
  * @property string|null $logo_path
  * @property string|null $support_email
  * @property string|null $support_phone
+ * @property string|null $messenger_url
+ * @property string|null $office_address
+ * @property string|null $opening_hours
+ * @property int|null $opened_year
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -50,6 +54,10 @@ use Illuminate\Support\Carbon;
     'logo_path',
     'support_email',
     'support_phone',
+    'messenger_url',
+    'office_address',
+    'opening_hours',
+    'opened_year',
 ])]
 class Settings extends Model
 {
@@ -95,6 +103,7 @@ class Settings extends Model
             'booking_hold_minutes' => 'integer',
             'deposit_percentage' => 'integer',
             'requires_listing_approval' => 'boolean',
+            'opened_year' => 'integer',
         ];
     }
 }

@@ -29,16 +29,33 @@ test('the app reads the agency\'s look, contacts, currency, status and features 
 
     $config = callApi($agency, 'GET', 'app-config')
         ->assertOk()
-        ->assertJsonPath('data.agency', ['name' => $agency->name, 'status' => 'active', 'read_only' => false, 'notice' => null])
+        ->assertJsonPath('data.agency', ['name' => $agency->name, 'status' => 'active', 'read_only' => false, 'notice' => null, 'opened_year' => null])
         ->assertJsonPath('data.branding.display_name', 'Dumaguete Tours')
         ->assertJsonPath('data.branding.primary_color', '#0E7490')
         ->assertJsonPath('data.branding.accent_color', '#F59E0B')
-        ->assertJsonPath('data.contacts', ['email' => 'help@'.$agency->id.'.example', 'phone' => '09171234567'])
+        ->assertJsonPath('data.contacts', ['email' => 'help@'.$agency->id.'.example', 'phone' => '09171234567', 'messenger_url' => null, 'address' => null, 'opening_hours' => null])
         ->assertJsonPath('data.currency', 'PHP');
 
     expect($config->json('data.branding.logo_url'))->toStartWith("http://{$agency->id}.localhost/")->toEndWith('branding/logo.png')
         ->and($config->json('data.features'))->toContain(PlanFeature::BrandedApp->value, PlanFeature::Catalog->value)
         ->not->toContain(PlanFeature::StripePayments->value);
+});
+
+test('the app reads the contacts and the year opened the agency filled in, on any plan', function () {
+    $agency = tenantOnDomain();
+    withinTenant($agency, fn () => Settings::current()->update([
+        'messenger_url' => 'https://m.me/dgte-travel',
+        'office_address' => '12 Rizal Boulevard, Dumaguete',
+        'opening_hours' => 'Mon to Sat, 8 AM to 6 PM',
+        'opened_year' => 2004,
+    ]));
+
+    callApi($agency, 'GET', 'app-config')
+        ->assertOk()
+        ->assertJsonPath('data.agency.opened_year', 2004)
+        ->assertJsonPath('data.contacts.messenger_url', 'https://m.me/dgte-travel')
+        ->assertJsonPath('data.contacts.address', '12 Rizal Boulevard, Dumaguete')
+        ->assertJsonPath('data.contacts.opening_hours', 'Mon to Sat, 8 AM to 6 PM');
 });
 
 test('each agency\'s app gets its own look, never another agency\'s', function () {

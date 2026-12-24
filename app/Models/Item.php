@@ -94,6 +94,15 @@ class Item extends Model
     }
 
     /**
+     * Determine if a customer can open the listing: published, active and not
+     * deleted.
+     */
+    public function isOnSale(): bool
+    {
+        return $this->item_status === ItemStatus::Published && $this->is_active && ! $this->trashed();
+    }
+
+    /**
      * Get the item's typed attributes: its tour, visa or hotel profile.
      */
     public function profile(): TourProfile|VisaProfile|HotelProfile|null

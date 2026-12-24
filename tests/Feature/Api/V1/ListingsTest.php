@@ -79,6 +79,19 @@ test('the catalog filters by type, price, place and departure, and sorts', funct
     callApi($agency, 'GET', 'listings?from=2027-03-31&to=2027-03-01')->assertUnprocessable()->assertJsonValidationErrors('to');
 });
 
+test('a search finds listings of any type by name, and tours by the places they go, only those on sale', function () {
+    $agency = tenantOnDomain(tier: PlanTier::Basic);
+    $korea = listing($agency, 'Winter Escape', '39900.00', departsOn: '2027-01-10');
+    listing($agency, 'Seoul Tourist Visa', '3000.00', ['item_type' => ItemType::Visa]);
+    listing($agency, 'Bohol Countryside', '2500.00', departsOn: '2027-01-05');
+    listing($agency, 'Seoul Draft', '100.00', ['item_status' => ItemStatus::Draft, 'published_at' => null]);
+    withinTenant($agency, fn () => ItineraryStop::factory()->create(['item_id' => $korea->id, 'location' => 'Seoul', 'country_code' => 'KR']));
+
+    expect(listedNames($agency, '?search=seoul&sort=name'))->toBe(['Seoul Tourist Visa', 'Winter Escape'])
+        ->and(listedNames($agency, '?search=seoul&type=visa'))->toBe(['Seoul Tourist Visa'])
+        ->and(listedNames($agency, '?search=%25'))->toBe([]);
+});
+
 test('an agency never shows another agency\'s listings, even one with the same slug and id', function () {
     $dumaguete = tenantOnDomain(tier: PlanTier::Basic);
     $tanjay = tenantOnDomain(tier: PlanTier::Basic);

@@ -76,6 +76,47 @@ test('saving the branding stores it, colours in one form, and records what chang
         ->and($event->changes['brand_primary_color'])->toBe(['old' => null, 'new' => '#0E7490']);
 });
 
+test('the contacts and the year opened are saved, shown as saved, and cleared when emptied', function () {
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+
+    $page = agencyBrandingAsAdmin($tenant)
+        ->set('messenger_url', 'https://m.me/dgte-travel')
+        ->set('office_address', '12 Rizal Boulevard, Dumaguete')
+        ->set('opening_hours', "Mon to Sat, 8 AM to 6 PM\nClosed on Sundays")
+        ->set('opened_year', '2004')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSee('Open since 2004');
+
+    expect(Settings::current()->only(['messenger_url', 'office_address', 'opening_hours', 'opened_year']))->toBe([
+        'messenger_url' => 'https://m.me/dgte-travel',
+        'office_address' => '12 Rizal Boulevard, Dumaguete',
+        'opening_hours' => "Mon to Sat, 8 AM to 6 PM\nClosed on Sundays",
+        'opened_year' => 2004,
+    ]);
+
+    $page->call('save');
+    expect(AuditEvent::count())->toBe(1);
+
+    $page->set('messenger_url', '')->set('opened_year', '')->call('save')->assertHasNoErrors();
+    expect(Settings::current()->only(['messenger_url', 'opened_year']))->toBe(['messenger_url' => null, 'opened_year' => null]);
+});
+
+test('a link that is not to Messenger, or a year that cannot be, is refused', function (string $field, string $value) {
+    agencyBrandingAsAdmin(tenantOnDomain(tier: PlanTier::Basic))
+        ->set($field, $value)
+        ->call('save')
+        ->assertHasErrors($field);
+
+    expect(Settings::current()->getAttribute($field))->toBeNull();
+})->with([
+    'another site' => ['messenger_url', 'https://example.com/m.me/agency'],
+    'a site named to look like it' => ['messenger_url', 'https://m.me.example.com/agency'],
+    'a script' => ['messenger_url', 'javascript:alert(1)'],
+    'next year' => ['opened_year', (string) (now()->year + 1)],
+    'not a year' => ['opened_year', 'long ago'],
+]);
+
 test('an emptied field goes back to the platform default, and a colour typed in another case is no change', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     withinTenant($tenant, fn () => Settings::current()->update(['app_display_name' => 'Old Name', 'brand_primary_color' => '#0E7490']));

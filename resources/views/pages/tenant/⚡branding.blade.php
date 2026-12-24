@@ -12,8 +12,8 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 
 /*
-| How the agency's own app looks: its name, colours, logo and support
-| contacts. The app reads them at runtime (GET /api/v1/app-config, CU-2), so
+| How the agency's own app looks: its name, colours, logo, contacts and the
+| year it opened. The app reads them at runtime (GET /api/v1/app-config, CU-2), so
 | a change shows without a new app release. Its Admin's alone.
 |
 | Saving needs BrandedApp. An agency without it, or a read-only one, still
@@ -35,6 +35,14 @@ new #[Title('App branding')] class extends Component {
     public string $support_email = '';
 
     public string $support_phone = '';
+
+    public string $messenger_url = '';
+
+    public string $office_address = '';
+
+    public string $opening_hours = '';
+
+    public string $opened_year = '';
 
     public ?TemporaryUploadedFile $logo = null;
 
@@ -110,6 +118,10 @@ new #[Title('App branding')] class extends Component {
         $this->brand_accent_color = (string) $settings->brand_accent_color;
         $this->support_email = (string) $settings->support_email;
         $this->support_phone = (string) $settings->support_phone;
+        $this->messenger_url = (string) $settings->messenger_url;
+        $this->office_address = (string) $settings->office_address;
+        $this->opening_hours = (string) $settings->opening_hours;
+        $this->opened_year = (string) $settings->opened_year;
     }
 }; ?>
 
@@ -176,12 +188,20 @@ new #[Title('App branding')] class extends Component {
                 <flux:card class="flex flex-col gap-4">
                     <div>
                         <flux:heading size="lg" level="2">{{ __('Support') }}</flux:heading>
-                        <flux:text class="mt-1">{{ __('Where customers reach you from the app\'s help screen.') }}</flux:text>
+                        <flux:text class="mt-1">{{ __('Where customers reach you, in your app and on your web page.') }}</flux:text>
                     </div>
 
                     <div class="grid gap-4 sm:grid-cols-2">
                         <flux:input wire:model="support_email" type="email" :label="__('Email')" :placeholder="__('Optional')" />
                         <flux:input wire:model="support_phone" type="tel" :label="__('Phone')" :placeholder="__('Optional')" maxlength="20" />
+                    </div>
+
+                    <flux:input wire:model="messenger_url" type="url" :label="__('Messenger link')" placeholder="https://m.me/your-page" maxlength="255" />
+                    <flux:input wire:model="office_address" :label="__('Office address')" :placeholder="__('Optional')" maxlength="255" />
+
+                    <div class="grid items-start gap-4 sm:grid-cols-2">
+                        <flux:textarea wire:model="opening_hours" :label="__('Opening hours')" :placeholder="__('Mon to Sat, 8 AM to 6 PM')" rows="2" maxlength="255" />
+                        <flux:input wire:model="opened_year" type="number" :label="__('Year opened')" :placeholder="__('Optional')" min="1800" :max="now()->year" />
                     </div>
                 </flux:card>
             </fieldset>
@@ -223,10 +243,23 @@ new #[Title('App branding')] class extends Component {
                     </div>
                 </div>
 
-                @if ($this->saved->support_email || $this->saved->support_phone)
+                @php
+                    $contacts = array_filter([
+                        $this->saved->support_email,
+                        $this->saved->support_phone,
+                        $this->saved->messenger_url,
+                        $this->saved->office_address,
+                        $this->saved->opening_hours,
+                        $this->saved->opened_year ? __('Open since :year', ['year' => $this->saved->opened_year]) : null,
+                    ]);
+                @endphp
+
+                @if ($contacts !== [])
                     <div>
                         <flux:text size="sm" class="mb-1">{{ __('Support') }}</flux:text>
-                        <flux:text class="text-zinc-800 dark:text-white">{{ collect([$this->saved->support_email, $this->saved->support_phone])->filter()->implode(' · ') }}</flux:text>
+                        @foreach ($contacts as $contact)
+                            <flux:text class="whitespace-pre-line break-words text-zinc-800 dark:text-white">{{ $contact }}</flux:text>
+                        @endforeach
                     </div>
                 @endif
             </flux:card>

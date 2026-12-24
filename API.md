@@ -62,7 +62,7 @@ app. Without it, or with a wrong one, every endpoint answers `403 invalid_app_ke
 replace the customer's token: send both. Pass it in when building (for example
 `--dart-define=APP_KEY=…`) and never commit it. While the platform has no key set, the header is
 ignored, so release the app that sends it first. On the web, send it on every request too; browsers
-ask permission for the header by themselves.
+ask permission for the header by themselves, and remember the answer (a day; two hours in Chrome).
 
 **Tokens.** A sign-in returns a plain token (`"12|abc…"`). Keep it in secure storage and send
 it as a Bearer token. A token does not expire. It stops working when:
@@ -268,14 +268,20 @@ else: it says how to look, whom to contact, and what the agency's plan includes.
 ```json
 {
   "data": {
-    "agency": { "name": "Dumaguete Branch", "status": "active", "read_only": false, "notice": null },
+    "agency": { "name": "Dumaguete Branch", "status": "active", "read_only": false, "notice": null, "opened_year": 2004 },
     "branding": {
       "display_name": "Dumaguete Tours",
       "logo_url": "https://dumaguete.example/tenancy/assets/branding/3fJ8kQ.png",
       "primary_color": "#0E7490",
       "accent_color": "#F59E0B"
     },
-    "contacts": { "email": "hello@example.com", "phone": "+63 35 123 4567" },
+    "contacts": {
+      "email": "hello@example.com",
+      "phone": "+63 35 123 4567",
+      "messenger_url": "https://m.me/dumaguete-tours",
+      "address": "12 Rizal Boulevard, Dumaguete",
+      "opening_hours": "Mon to Sat, 8 AM to 6 PM"
+    },
     "currency": "PHP",
     "features": ["catalog", "inventory", "bookings", "branded_app", "notifications", "team", "audit_log", "qr_check_in"]
   }
@@ -287,6 +293,8 @@ else: it says how to look, whom to contact, and what the agency's plan includes.
   `read_only` is `true`, nothing can be changed (section 4, *Read-only agencies*). Show `notice`
   and keep the app browsable. An agency still being set up has no app-config yet: every call
   answers `503 unavailable` until it is ready.
+- **`agency.opened_year`** is the year the agency opened ("Since 2004"), a number, or `null` when not
+  set.
 - **`branding`** is always complete, so the app never needs its own fallbacks:
   - a field the agency left empty is the platform's default (maroon `#5B1626`, navy `#1D2B4F`,
     the agency's name);
@@ -294,8 +302,9 @@ else: it says how to look, whom to contact, and what the agency's plan includes.
     the platform's;
   - `logo_url` is `null` when there is no logo to show. Use the app's built-in icon.
   - colours are `#RRGGBB`, upper case.
-- **`contacts`** are the agency's support email and phone, each `null` when not set. They are not
-  branding, so they are given whatever the plan.
+- **`contacts`** are the agency's support email and phone, Messenger link, office address and opening
+  hours, each `null` when not set. They are not branding, so they are given whatever the plan.
+  `opening_hours` is free text and may hold line breaks.
 - **`features`** are the plan's features, in a fixed order. Hide every screen whose feature is
   missing. An agency with no plan has none (`[]`).
 
@@ -532,7 +541,8 @@ The agency's published listings, as a list (section 3, *Lists*). Filters:
 | --- | --- |
 | `type` | `tour`, `visa` or `hotel` |
 | `min_price`, `max_price` | In minor units (centavos). Listings with an option priced in the range. |
-| `locality` | Part of a stop's place name, or a country code (`PH`) |
+| `search` | Part of a listing's name (any type), or of a tour stop's place name. Up to 100 characters. |
+| `locality` | Part of a tour stop's place name, or a country code (`PH`). Tours only. |
 | `from`, `to` | `YYYY-MM-DD`. Tours departing in the window. Stays and visas aren't dated, so they always match. |
 | `sort` | `newest` (default), `price`, `-price`, `rating`, `name`, `departure` |
 
@@ -552,7 +562,12 @@ A listing:
 }
 ```
 
-`departs_on` and `returns_on` are dates (`YYYY-MM-DD`), and `null` except on tours.
+- `departs_on` and `returns_on` are dates (`YYYY-MM-DD`), and `null` except on tours.
+- `summary` is `null` when the listing has no description.
+- `from_price` is the cheapest active option's price, and `null` when the listing has none: it can't
+  be booked yet.
+- `image_url` is `null` when the listing has no featured picture.
+- `rating.average` is `null` when the listing has no reviews.
 
 #### `GET listings/{slug}`
 
@@ -592,6 +607,25 @@ An unknown or unpublished listing: `404 not_found`.
 }
 ```
 
+#### `GET destinations`
+
+The places the agency's tours go, for an Explore screen: every stop of a published tour, each place
+once, the most visited first. Not paged: all of them come at once.
+
+```json
+{
+  "data": [
+    { "name": "Apo Island Marine Sanctuary", "country_code": "PH", "image_url": "https://…/apo.jpg", "trips": 2 }
+  ]
+}
+```
+
+- `trips` is the number of published tours that stop there.
+- `image_url` is the featured picture of the newest of those tours that has one, or `null`.
+- `country_code` can be `null`.
+- To list a place's tours, send its `name` as `locality` to `GET listings`. That also matches longer
+  place names holding it, so it can find more tours than `trips` says.
+
 ### Bookings
 
 **Token** on every call. Booking (`POST bookings`) also needs the plan's `bookings`; reading and
@@ -616,8 +650,9 @@ A booking:
   "created_at": "2026-12-12T01:00:00+00:00",
   "lines": [
     {
-      "option_id": 31, "listing_name": "Apo Island Day Trip", "option_name": "Solo", "type": "tour",
-      "quantity": 2, "nights": null, "starts_on": null, "ends_on": null, "adults": null, "kids": null,
+      "option_id": 31, "listing_name": "Apo Island Day Trip", "listing_slug": "apo-island",
+      "image_url": "https://…/apo.jpg", "option_name": "Solo", "type": "tour",
+      "quantity": 2, "nights": null, "starts_on": "2027-03-10", "ends_on": "2027-03-13", "adults": 2, "kids": 0,
       "unit_price": { "amount_minor": 49900, "currency": "PHP", "formatted": "₱499.00" },
       "line_total": { "amount_minor": 99800, "currency": "PHP", "formatted": "₱998.00" }
     }
@@ -632,6 +667,11 @@ A booking:
 - **`fulfilment_status`:** `not_started`, `checked_in`, `completed` or `no_show`.
 - **`balance`:** what is still owed.
 - **`refunds`:** the money asked back, oldest first (see *Refunds*).
+- **`lines[].starts_on`, `ends_on`:** a tour's departure and return, a stay's check-in and check-out,
+  or the day another fixed-capacity option is booked for (both the same). `null` for an `unlimited`
+  option.
+- **`lines[].listing_slug`:** opens the listing's page. `null` when the listing is no longer on sale.
+- **`lines[].image_url`:** the listing's featured picture as it is now, or `null`.
 - **`expires_at`:** the hold's deadline. A `pending` booking that is neither paid nor approved by
   then becomes `expired`. `null` when there is no hold.
 
@@ -656,9 +696,22 @@ booked twice. A new booking answers `201`. No key: `400 idempotency_key_required
 | `lines` | 1 to 10 lines |
 | `lines.*.option_id` | An option of a published listing (`GET listings/{slug}`) |
 | `lines.*.quantity` | 1 to 50, default 1 |
-| `lines.*.starts_on`, `ends_on` | `YYYY-MM-DD`. Required for a stay (`nightly` option): check-in and check-out. |
+| `lines.*.starts_on`, `ends_on` | `YYYY-MM-DD`. Which to send depends on the option: see *Dates* below. |
 | `lines.*.adults`, `kids` | Guests: adults 1 to 50 (default 1), kids 0 to 50 (default 0). The listing's limits apply. |
 | `lines.*.answers` | The listing's `booking_questions`, keyed by question `id`. A required question left out fails as `lines.0.answers.7`. |
+
+**Dates.** What a line sends depends on its option's `availability` and its listing's `type`:
+
+| Option | Send |
+| --- | --- |
+| `nightly` | `starts_on` (check-in) and `ends_on` (check-out) |
+| `capacity` on a tour | Neither: it takes the tour's own dates |
+| `capacity` on a hotel or visa, such as a New Year package | `starts_on` alone: the day it is for, which the customer picks. Its units are counted on that day. |
+| `unlimited` | Neither |
+
+For a `capacity` option that isn't on a tour, `available` in `GET listings/{slug}/availability` counts
+every day together. Only booking says whether the chosen day has enough left (`409
+option_unavailable`).
 
 Refusals:
 

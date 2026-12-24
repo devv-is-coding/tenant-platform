@@ -9,7 +9,8 @@ use Illuminate\Foundation\Http\FormRequest;
 
 /**
  * A customer booking from the app: one or more lines, each an option of a
- * published listing, how many, the stay for a room, the guests, and the
+ * published listing, how many, the stay for a room or the day for another
+ * listing's fixed-capacity option (`starts_on` alone), the guests, and the
  * answers to the listing's booking questions keyed by question id (CP-10).
  * BookingService checks the answers and the stock by the desk's own rules.
  */
@@ -40,7 +41,7 @@ class StoreBookingRequest extends FormRequest
             'lines.*.option_id' => ['required', 'integer'],
             'lines.*.quantity' => ['sometimes', 'integer', 'min:1', 'max:50'],
             'lines.*.starts_on' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'required_with:lines.*.ends_on'],
-            'lines.*.ends_on' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'required_with:lines.*.starts_on', 'after:lines.*.starts_on'],
+            'lines.*.ends_on' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'after:lines.*.starts_on'],
             'lines.*.adults' => ['sometimes', 'integer', 'min:1', 'max:50'],
             'lines.*.kids' => ['sometimes', 'integer', 'min:0', 'max:50'],
             'lines.*.answers' => ['sometimes', 'array'],
@@ -60,7 +61,7 @@ class StoreBookingRequest extends FormRequest
         return array_map(fn (array $line): BookingDraftLine => new BookingDraftLine(
             optionId: (int) $line['option_id'],
             quantity: (int) ($line['quantity'] ?? 1),
-            stay: isset($line['starts_on'], $line['ends_on']) ? DateRange::of($line['starts_on'], $line['ends_on']) : null,
+            stay: isset($line['starts_on']) ? DateRange::of($line['starts_on'], $line['ends_on'] ?? $line['starts_on']) : null,
             adults: (int) ($line['adults'] ?? 1),
             kids: (int) ($line['kids'] ?? 0),
             answers: $line['answers'] ?? [],

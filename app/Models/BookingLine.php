@@ -50,6 +50,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $deleted_at
  * @property-read Booking|null $booking
  * @property-read Option|null $option
+ * @property-read Item|null $item
  * @property-read Collection<int, InventoryAllocation> $allocations
  * @property-read Collection<int, BookingAnswer> $answers
  */
@@ -114,6 +115,16 @@ class BookingLine extends Model
     public function option(): BelongsTo
     {
         return $this->belongsTo(Option::class)->withTrashed();
+    }
+
+    /**
+     * Get the listing as it is now, a deleted one included.
+     *
+     * @return BelongsTo<Item, $this>
+     */
+    public function item(): BelongsTo
+    {
+        return $this->belongsTo(Item::class)->withTrashed();
     }
 
     /**

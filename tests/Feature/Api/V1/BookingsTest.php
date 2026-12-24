@@ -1,12 +1,15 @@
 <?php
 
 use App\Actions\Customers\ReleaseCustomerTransferAction;
+use App\Enums\ItemType;
 use App\Enums\PlanTier;
 use App\Enums\Role;
 use App\Models\Booking;
 use App\Models\BookingQuestion;
 use App\Models\CustomerTransfer;
+use App\Models\InventoryBatch;
 use App\Models\Item;
+use App\Models\Media;
 use App\Models\Option;
 use App\Models\Tenant;
 use App\Models\User;
@@ -110,6 +113,59 @@ test('a room booked without its stay is refused with the reason', function () {
     bookFromApp($this->agency, $this->token, $room, ['starts_on' => '2027-01-10', 'ends_on' => '2027-01-12'], 'key-2')
         ->assertCreated()
         ->assertJsonPath('data.lines.0.nights', 2);
+});
+
+test('a tour\'s line carries its dates, its listing\'s picture, and its slug only while the listing is on sale', function () {
+    withinTenant($this->agency, function (): void {
+        $this->seat->item->update(['slug' => 'japan-discovery']);
+        Media::factory()->for($this->seat->item)->featured()->create();
+    });
+
+    $line = bookFromApp($this->agency, $this->token, $this->seat)
+        ->assertCreated()
+        ->assertJsonPath('data.lines.0.starts_on', '2026-12-01')
+        ->assertJsonPath('data.lines.0.ends_on', '2026-12-12')
+        ->assertJsonPath('data.lines.0.listing_slug', 'japan-discovery')
+        ->json('data.lines.0');
+
+    expect($line['image_url'])->toBeString()
+        ->toBe(callApi($this->agency, 'GET', 'listings/japan-discovery')->json('data.image_url'));
+
+    withinTenant($this->agency, fn () => $this->seat->item->delete());
+
+    callApiWith($this->agency, 'GET', 'bookings', $this->token)
+        ->assertOk()
+        ->assertJsonPath('data.0.lines.0.listing_slug', null)
+        ->assertJsonPath('data.0.lines.0.image_url', $line['image_url']);
+});
+
+test('a hotel\'s fixed-capacity package is booked for one day, with starts_on alone', function () {
+    $package = withinTenant($this->agency, function (): Option {
+        $hotel = Item::factory()->published()->create(['item_type' => ItemType::Hotel]);
+        $package = Option::factory()->for($hotel)->create(['name' => 'New Year package']);
+        InventoryBatch::factory()->for($package)->create(['quantity' => 1]);
+
+        return $package;
+    });
+
+    bookFromApp($this->agency, $this->token, $package)
+        ->assertUnprocessable()
+        ->assertJsonPath('error.code', 'booking_not_possible');
+    bookFromApp($this->agency, $this->token, $package, ['starts_on' => '2026-12-31'], 'key-2')
+        ->assertCreated()
+        ->assertJsonPath('data.lines.0.starts_on', '2026-12-31')
+        ->assertJsonPath('data.lines.0.ends_on', '2026-12-31')
+        ->assertJsonPath('data.lines.0.nights', null);
+    bookFromApp($this->agency, $this->token, $package, ['starts_on' => '2026-12-31'], 'key-3')->assertConflict();
+    bookFromApp($this->agency, $this->token, $package, ['starts_on' => '2027-01-01'], 'key-4')->assertCreated();
+});
+
+test('a room given only its check-in is refused with the reason', function () {
+    $room = withinTenant($this->agency, fn (): Option => bookableRoom());
+
+    bookFromApp($this->agency, $this->token, $room, ['starts_on' => '2027-01-10'])
+        ->assertUnprocessable()
+        ->assertJsonPath('error.code', 'booking_not_possible');
 });
 
 test('a customer sees only their own bookings', function () {
