@@ -52,6 +52,13 @@ class ListingController extends Controller
                 ->when($request->filled('max_price'), fn (Builder $q) => $q->where('price_minor', '<=', $request->integer('max_price'))));
         }
 
+        if ($request->filled('search')) {
+            $term = '%'.addcslashes($request->string('search')->trim()->toString(), '%_\\').'%';
+            $query->where(fn (Builder $found) => $found
+                ->where('name', 'like', $term)
+                ->orWhereHas('itineraryStops', fn (Builder $stops) => $stops->where('location', 'like', $term)));
+        }
+
         if ($request->filled('locality')) {
             $locality = $request->string('locality')->trim()->toString();
             $query->whereHas('itineraryStops', fn (Builder $stops) => $stops

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BookingController;
 use App\Http\Controllers\Api\V1\ChatRequestController;
 use App\Http\Controllers\Api\V1\CheckInController;
+use App\Http\Controllers\Api\V1\DestinationController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\ListingController;
 use App\Http\Controllers\Api\V1\MeController;
@@ -66,6 +67,11 @@ Route::middleware(['throttle:api', EnsureTenantHasFeature::using(PlanFeature::Ca
     Route::get('{slug}', 'show')->name('show');
     Route::get('{slug}/availability', 'availability')->middleware(EnsureTenantHasFeature::using(PlanFeature::Inventory))->name('availability');
 });
+
+// The places its tours go, for the app's Explore screen.
+Route::get('destinations', DestinationController::class)
+    ->middleware(['throttle:api', EnsureTenantHasFeature::using(PlanFeature::Catalog)])
+    ->name('destinations');
 
 // What the app's assistant answers from: anyone using the app, signed in or not.
 Route::get('assistant/context', AssistantContextController::class)

@@ -164,7 +164,7 @@ function cleanUpTenancy(): void
     // Drops the tenant databases created during the test, and the storage
     // folder tenancy gave each one (uploads, logos), which nothing else removes.
     Tenant::withTrashed()->get()->each(function (Tenant $tenant): void {
-        File::deleteDirectory(storage_path("tenant{$tenant->id}"));
+        File::deleteDirectory(storage_path(config('tenancy.filesystem.suffix_base').$tenant->id));
         $tenant->forceDelete();
         ensureAgencyDatabaseIsGone($tenant);
     });

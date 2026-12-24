@@ -13,6 +13,7 @@ use App\Models\Booking;
 use App\Models\Option;
 use App\Services\Booking\BookingDraft;
 use App\Services\Booking\BookingService;
+use App\Services\Catalog\ListingReadiness;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -100,26 +101,33 @@ class BookingController extends Controller
 
     /**
      * Refuse, line by line, an option that is not open for booking: unknown
-     * here, inactive, or on a listing that is not published.
+     * here, inactive, on a listing that is not published, or on a tour that
+     * has already departed.
      *
      * @throws ValidationException
      */
     private function ensureOptionsAreOpen(StoreBookingRequest $request): void
     {
         $ids = $request->optionIds();
+        $readiness = app(ListingReadiness::class);
 
         $open = Option::query()
             ->whereIn('id', $ids)
             ->where('is_active', true)
             ->whereHas('item', fn (Builder $item) => $item->where('item_status', ItemStatus::Published)->where('is_active', true))
-            ->pluck('id')
-            ->all();
+            ->with('item.tourProfile')
+            ->get()
+            ->keyBy('id');
 
         $closed = [];
 
         foreach ($ids as $index => $id) {
-            if (! in_array($id, $open, true)) {
+            $item = $open->get($id)?->item;
+
+            if ($item === null) {
                 $closed["lines.{$index}.option_id"] = __('This option cannot be booked.');
+            } elseif ($readiness->departedOn($item) !== null) {
+                $closed["lines.{$index}.option_id"] = __('This tour has already departed.');
             }
         }
 

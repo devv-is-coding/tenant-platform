@@ -45,6 +45,7 @@
         <!-- Never the real ImageKit account; ImageKitDiskTest fakes it. -->
         <server name="AGENCY_MEDIA_DRIVER" value="" force="true"/>
         <server name="APP_ENV" value="testing" force="true"/>
+        <server name="ASSISTANT_MODEL" value="" force="true"/>
         <server name="APP_MAINTENANCE_DRIVER" value="file" force="true"/>
         <server name="BCRYPT_ROUNDS" value="4" force="true"/>
         <server name="BROADCAST_CONNECTION" value="null" force="true"/>

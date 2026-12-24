@@ -9,13 +9,15 @@ use App\Models\Settings;
 use App\Models\Tenant;
 use App\ValueObjects\Money;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Str;
 
 /**
  * What the app's AI assistant may say about an agency (CP-16 Part 3): its
  * published listings, its contacts and its booking rules, with instructions
- * to answer from these facts only. The app hands it to the model as the
- * conversation's grounding; nothing here is private to the agency.
+ * to answer from these facts only, and the name of the model to ask. The app
+ * hands the facts to that model as the conversation's grounding; nothing here
+ * is private to the agency.
  *
  * Call inside the agency: listings and settings come from its own database.
  */
@@ -27,7 +29,7 @@ class AssistantContext
     private const SHORT_DESCRIPTION_LENGTH = 280;
 
     /**
-     * @return array{instructions: string, agency: array{name: string, contacts: array{email: string|null, phone: string|null}}, booking_rules: array{deposit_percentage: int, hold_minutes: int, needs_agency_approval: bool, cancellation_window: null}, listings: list<array{name: string, type: string, description: string|null, from_price: MoneyResource|null}>}
+     * @return array{model: string, instructions: string, agency: array{name: string, contacts: array{email: string|null, phone: string|null}}, booking_rules: array{deposit_percentage: int, hold_minutes: int, needs_agency_approval: bool, cancellation_window: null}, listings: list<array{name: string, type: string, description: string|null, from_price: MoneyResource|null}>}
      */
     public function for(Tenant $tenant): array
     {
@@ -36,6 +38,7 @@ class AssistantContext
         $currency = (string) $tenant->currency;
 
         return [
+            'model' => Config::string('services.assistant.model'),
             'instructions' => $this->instructions($name),
             'agency' => [
                 'name' => $name,

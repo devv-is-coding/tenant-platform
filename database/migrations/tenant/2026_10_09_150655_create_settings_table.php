@@ -62,6 +62,10 @@ return new class extends Migration
 
             $table->string('support_email')->nullable();
             $table->string('support_phone', 20)->nullable();
+            $table->string('messenger_url')->nullable();
+            $table->string('office_address')->nullable();
+            $table->string('opening_hours')->nullable();
+            $table->unsignedSmallInteger('opened_year')->nullable();
 
             $table->timestamps();
             $table->softDeletes();

@@ -9,7 +9,12 @@ use Illuminate\Http\Request;
 
 /**
  * A customer's booking, as the app shows it: its statuses, money (what is
- * still owed included), its lines and its refunds. Load RELATIONS with it.
+ * still owed included), its lines, its refunds and whether the customer already
+ * reviewed it. Load RELATIONS with it.
+ *
+ * A line's name and price are the booking's own snapshot; its picture and
+ * slug are the listing's as it is now, the slug only while the listing can
+ * still be opened.
  *
  * @mixin Booking
  */
@@ -18,7 +23,7 @@ class BookingResource extends ApiResource
     /**
      * The relations to load before making one.
      */
-    public const RELATIONS = ['lines', 'refunds'];
+    public const RELATIONS = ['lines.item.featuredMedia', 'refunds', 'review'];
 
     /**
      * Transform the resource into an array.
@@ -33,6 +38,7 @@ class BookingResource extends ApiResource
             'payment_status' => self::enumValue($this->payment_status),
             'fulfilment_status' => self::enumValue($this->fulfilment_status),
             'rejection_reason' => $this->rejection_reason,
+            'reviewed' => $this->review !== null,
             'total' => MoneyResource::make($this->total),
             'amount_paid' => MoneyResource::make($this->amount_paid),
             'amount_refunded' => MoneyResource::make($this->amount_refunded),
@@ -44,6 +50,8 @@ class BookingResource extends ApiResource
             'lines' => $this->lines->map(fn (BookingLine $line): array => [
                 'option_id' => $line->option_id,
                 'listing_name' => $line->item_name,
+                'listing_slug' => $line->item?->isOnSale() ? $line->item->slug : null,
+                'image_url' => $line->item?->featuredMedia?->url(),
                 'option_name' => $line->option_name,
                 'type' => self::enumValue($line->item_type),
                 'quantity' => $line->quantity,

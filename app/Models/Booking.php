@@ -194,13 +194,14 @@ class Booking extends Model
     }
 
     /**
-     * Get the customer's review of the booking: at most one.
+     * Get the customer's review of the booking: at most one. One the agency
+     * deleted counts too, since the customer cannot write another.
      *
      * @return HasOne<Review, $this>
      */
     public function review(): HasOne
     {
-        return $this->hasOne(Review::class);
+        return $this->hasOne(Review::class)->withTrashed();
     }
 
     /**

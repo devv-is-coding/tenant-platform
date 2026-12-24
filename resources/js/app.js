@@ -30,6 +30,7 @@ document.addEventListener('alpine:init', () => {
      *     <div x-data="chatThread(@js(['config' => …, 'tokenUrl' => …, 'chatPath' => …]))">
      *
      * Give the element a wire:key per chat, so switching chats starts afresh.
+     * With `open` true it also calls the page's chatEnded() once the chat ends.
      */
     window.Alpine.data('chatThread', (options) => ({
         messages: [],
@@ -59,7 +60,7 @@ document.addEventListener('alpine:init', () => {
                     }
                 }, () => {
                     this.status = 'failed';
-                });
+                }, () => this.$wire.chatEnded());
                 this.uid = this.chat.uid;
             } catch {
                 this.status = 'failed';

@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 
 use function Pest\Laravel\getJson;
+use function Pest\Laravel\options;
 use function Pest\Laravel\postJson;
 
 beforeEach(function () {
@@ -135,4 +136,14 @@ test('a customer making too many requests is slowed down', function () {
     callProbeOn($tenant, $token)
         ->assertTooManyRequests()
         ->assertJsonPath('error.code', 'too_many_requests');
+});
+
+test('a browser remembers its permission check for the app key header for a day', function () {
+    $agency = tenantOnDomain();
+
+    options("http://{$agency->id}.localhost/api/v1/app-config", [], [
+        'Origin' => 'https://landing.example',
+        'Access-Control-Request-Method' => 'GET',
+        'Access-Control-Request-Headers' => 'x-app-key',
+    ])->assertNoContent()->assertHeader('Access-Control-Max-Age', '86400');
 });

@@ -38,6 +38,15 @@ test('the assistant is given the published listings, contacts and booking rules,
         ->and($response->json('data.instructions'))->toContain('Dumaguete Tours')->toContain('Talk to an agent');
 });
 
+test('the assistant is told which model to use, changed without a release of the app', function () {
+    $agency = tenantOnDomain(tier: PlanTier::Advanced);
+
+    callApi($agency, 'GET', 'assistant/context')->assertOk()->assertJsonPath('data.model', 'gemini-3.5-flash-lite');
+
+    config(['services.assistant.model' => 'gemini-next']);
+    callApi($agency, 'GET', 'assistant/context')->assertOk()->assertJsonPath('data.model', 'gemini-next');
+});
+
 test('the assistant never sees another agency\'s listings', function () {
     $dumaguete = tenantOnDomain(tier: PlanTier::Advanced);
     $tanjay = tenantOnDomain(tier: PlanTier::Advanced);

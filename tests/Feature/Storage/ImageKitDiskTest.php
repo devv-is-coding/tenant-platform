@@ -28,6 +28,8 @@ function useImageKitDisk(): void
             'report' => false,
         ],
         'tenancy.filesystem.root_override.public' => null,
+        // The folder name used live, not the parallel workers' own (TestCase).
+        'tenancy.filesystem.suffix_base' => 'tenant',
     ]);
 
     Storage::forgetDisk('public');

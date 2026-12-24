@@ -41,6 +41,10 @@ class UpdateAgencyBrandingAction
             'brand_accent_color' => $this->color($validated['brand_accent_color'] ?? null),
             'support_email' => $this->nullIfBlank($validated['support_email'] ?? null),
             'support_phone' => $this->nullIfBlank($validated['support_phone'] ?? null),
+            'messenger_url' => $this->nullIfBlank($validated['messenger_url'] ?? null),
+            'office_address' => $this->nullIfBlank($validated['office_address'] ?? null),
+            'opening_hours' => $this->nullIfBlank($validated['opening_hours'] ?? null),
+            'opened_year' => $this->nullIfBlank($validated['opened_year'] ?? null),
         ]);
 
         $previousLogo = $settings->logo_path;
@@ -92,6 +96,10 @@ class UpdateAgencyBrandingAction
             'brand_accent_color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'support_email' => ['nullable', 'string', 'email', 'max:255'],
             'support_phone' => ['nullable', 'string', 'max:20'],
+            'messenger_url' => ['nullable', 'string', 'max:255', 'regex:~^https://([a-z]+\.)?(m\.me|fb\.me|messenger\.com|facebook\.com)/\S+$~i'],
+            'office_address' => ['nullable', 'string', 'max:255'],
+            'opening_hours' => ['nullable', 'string', 'max:255'],
+            'opened_year' => ['nullable', 'integer', 'min:1800', 'max:'.now()->year],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:1024'],
             'remove_logo' => ['boolean'],
         ];
@@ -107,6 +115,7 @@ class UpdateAgencyBrandingAction
         return [
             'brand_primary_color.regex' => __('Enter the colour as a hex code, such as #0E7490.'),
             'brand_accent_color.regex' => __('Enter the colour as a hex code, such as #F59E0B.'),
+            'messenger_url.regex' => __('Enter your page\'s Messenger link, such as https://m.me/your-page.'),
         ];
     }
 

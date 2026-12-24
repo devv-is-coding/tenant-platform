@@ -19,7 +19,8 @@ use Livewire\Component;
 | of staff takes a waiting chat, and only the one who took it replies. The
 | lists and Accept and Close are Livewire, through the chat actions; the
 | messages themselves live in Firestore and are read and sent in the browser
-| (chatThread in resources/js/app.js), so they never pass through here.
+| (chatThread in resources/js/app.js), so they never pass through here. The
+| browser also hears there that the open chat ended, and calls chatEnded().
 |
 | Taking a chat needs the Chat feature; reading and closing do not, so a
 | downgraded agency's staff can still end a chat and read old ones. Each
@@ -77,12 +78,22 @@ new #[Title('Chats')] class extends Component {
     }
 
     /**
-     * Take a waiting chat. When someone else took it first, the error says so.
+     * Take a waiting chat. When someone else took it first, or the customer
+     * withdrew it, the error says so and the lists catch up.
      */
     public function accept(string $publicId, AcceptChatAction $acceptChat): void
     {
         $this->resetErrorBag();
         $chat = ChatRequest::query()->where('public_id', $publicId)->firstOrFail();
+
+        $this->authorize('view', $chat);
+
+        if ($chat->status !== ChatRequestStatus::Waiting) {
+            $this->forgetLists();
+            $this->addError('chat', __('This chat is no longer waiting.'));
+
+            return;
+        }
 
         $acceptChat->handle($this->staff(), $chat);
 
@@ -93,12 +104,21 @@ new #[Title('Chats')] class extends Component {
     }
 
     /**
-     * End the chat open in the pane.
+     * End the chat open in the pane. When it ended before the page caught up,
+     * say who ended it instead.
      */
     public function close(CloseChatAction $closeChat): void
     {
         $this->resetErrorBag();
         $chat = ChatRequest::query()->where('public_id', $this->chat)->firstOrFail();
+
+        $this->authorize('view', $chat);
+
+        if (! $chat->status->isOpen()) {
+            $this->showEnded($chat);
+
+            return;
+        }
 
         $closeChat->handle($this->staff(), $chat);
 
@@ -106,6 +126,19 @@ new #[Title('Chats')] class extends Component {
         $this->forgetLists();
         Flux::modals()->close();
         Flux::toast(variant: 'success', text: __('The chat has ended. It stays here to read.'));
+    }
+
+    /**
+     * Catch up when Firestore tells the browser the open chat has ended,
+     * which is how the page learns the customer ended it.
+     */
+    public function chatEnded(): void
+    {
+        $chat = $this->selected();
+
+        if ($chat !== null && ! $chat->status->isOpen()) {
+            $this->showEnded($chat);
+        }
     }
 
     /**
@@ -211,6 +244,28 @@ new #[Title('Chats')] class extends Component {
     public function isMine(ChatRequest $chat): bool
     {
         return $chat->accepted_by === $this->staff()->id;
+    }
+
+    /**
+     * Say who ended a chat: the customer, or the agency's own staff.
+     */
+    public function endedBy(ChatRequest $chat): string
+    {
+        return $chat->closed_by === $chat->customer_id
+            ? __('The customer ended this chat.')
+            : __('This chat has ended.');
+    }
+
+    /**
+     * Show a chat that ended elsewhere among the closed ones, and say who
+     * ended it.
+     */
+    private function showEnded(ChatRequest $chat): void
+    {
+        $this->tab = 'closed';
+        $this->forgetLists();
+        Flux::modals()->close();
+        Flux::toast(variant: 'warning', text: $this->endedBy($chat));
     }
 
     private function staff(): User
@@ -348,7 +403,7 @@ new #[Title('Chats')] class extends Component {
                     <div
                         class="flex min-h-0 flex-1 flex-col gap-4"
                         wire:key="thread-{{ $selected->public_id }}-{{ $selected->status->value }}"
-                        @if ($live) x-data="chatThread(@js(['config' => $this->firebaseConfig, 'tokenUrl' => route('tenant.chat.token'), 'chatPath' => $selected->firestorePath()]))" @endif
+                        @if ($live) x-data="chatThread(@js(['config' => $this->firebaseConfig, 'tokenUrl' => route('tenant.chat.token'), 'chatPath' => $selected->firestorePath(), 'open' => $selected->status->isOpen()]))" @endif
                     >
                         {{-- The whole history scrolls here, the customer's first message included. --}}
                         <div @if ($live) x-ref="messages" wire:ignore @endif class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden pe-2">
@@ -407,7 +462,7 @@ new #[Title('Chats')] class extends Component {
                                 <div class="flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-700" data-test="chat-ended">
                                     <flux:badge size="sm" color="zinc">{{ __('Closed') }}</flux:badge>
                                     <flux:text size="sm">
-                                        {{ __('This chat has ended.') }}
+                                        {{ $this->endedBy($selected) }}
                                         @if ($selected->closed_at !== null)
                                             <span
                                                 x-data

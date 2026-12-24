@@ -10,6 +10,7 @@ use App\Exceptions\OptionUnavailableException;
 use App\Models\Booking;
 use App\Models\BookingQuestion;
 use App\Models\Option;
+use App\Models\Settings;
 use App\Models\User;
 use App\Services\Booking\BookingAnswers;
 use App\Services\Booking\BookingDraft;
@@ -216,7 +217,7 @@ new #[Title('Book for a walk-in guest')] class extends Component {
         $needsDate = $mode === AvailabilityMode::Capacity && ! $this->isTour();
 
         $this->validate([
-            'starts_on' => $mode === AvailabilityMode::Nightly || $needsDate ? ['required', 'date_format:Y-m-d', 'after_or_equal:today'] : ['nullable'],
+            'starts_on' => $mode === AvailabilityMode::Nightly || $needsDate ? ['required', 'date_format:Y-m-d', 'after_or_equal:'.Settings::current()->today()] : ['nullable'],
             'ends_on' => $mode === AvailabilityMode::Nightly ? ['required', 'date_format:Y-m-d', 'after:starts_on'] : ['nullable'],
             'adults' => ['required', 'integer', 'min:1', 'max:100'],
             'kids' => ['required', 'integer', 'min:0', 'max:100'],
