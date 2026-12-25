@@ -15,7 +15,8 @@ use Illuminate\Http\Request;
  * Checking in from the app (CU-10), in both directions. At a tour stop the
  * customer scans the QR on the guide's device and the app sends it with the
  * booking it is for; FulfilmentService checks the code and the rest, and
- * records the check-in at the stop time the code carries. At a hotel the app
+ * records the check-in at the stop time the code carries: 201 for a new one,
+ * 200 with the first when they already checked in there. At a hotel the app
  * shows the booking's own signed code for staff to scan. Either way the
  * booking is found among the customer's own only, so another customer's
  * reference is simply not found.
@@ -38,7 +39,7 @@ class CheckInController extends Controller
 
         return CheckInResource::make($checkIn->setRelation('booking', $booking))
             ->response()
-            ->setStatusCode(201);
+            ->setStatusCode($checkIn->wasRecentlyCreated ? 201 : 200);
     }
 
     /**

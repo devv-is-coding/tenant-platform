@@ -2,8 +2,10 @@
 
 namespace App\Http\Resources\V1;
 
+use App\Enums\ItemType;
 use App\Models\Booking;
 use App\Models\BookingLine;
+use App\Models\CheckIn;
 use App\ValueObjects\Money;
 use Illuminate\Http\Request;
 
@@ -14,7 +16,9 @@ use Illuminate\Http\Request;
  *
  * A line's name and price are the booking's own snapshot; its picture and
  * slug are the listing's as it is now, the slug only while the listing can
- * still be opened.
+ * still be opened. Its check-ins are the tour's stops the guest scanned, or
+ * for a hotel the booking's one check-in by staff, since `fulfilment_status`
+ * covers the whole booking.
  *
  * @mixin Booking
  */
@@ -23,7 +27,7 @@ class BookingResource extends ApiResource
     /**
      * The relations to load before making one.
      */
-    public const RELATIONS = ['lines.item.featuredMedia', 'refunds', 'review'];
+    public const RELATIONS = ['lines.item.featuredMedia', 'refunds', 'review', 'checkIns.itineraryStop'];
 
     /**
      * Transform the resource into an array.
@@ -60,10 +64,29 @@ class BookingResource extends ApiResource
                 'ends_on' => $line->ends_on?->toDateString(),
                 'adults' => $line->adults,
                 'kids' => $line->kids,
+                'check_ins' => $this->checkInsOn($line),
                 'unit_price' => MoneyResource::make(Money::ofMinor($line->unit_price_minor, $this->currency)),
                 'line_total' => MoneyResource::make(Money::ofMinor($line->line_total_minor, $this->currency)),
             ])->values()->all(),
             'refunds' => RefundResource::collection($this->refunds),
         ];
+    }
+
+    /**
+     * @return list<array{stop: string|null, checked_in_at: string}>
+     */
+    private function checkInsOn(BookingLine $line): array
+    {
+        return array_values($this->checkIns
+            ->filter(fn (CheckIn $checkIn): bool => match ($line->item_type) {
+                ItemType::Tour => $checkIn->itineraryStop?->item_id === $line->item_id,
+                ItemType::Hotel => $checkIn->isForWholeBooking(),
+                ItemType::Visa => false,
+            })
+            ->map(fn (CheckIn $checkIn): array => [
+                'stop' => $checkIn->stop_label,
+                'checked_in_at' => $checkIn->checked_in_at->toIso8601String(),
+            ])
+            ->all());
     }
 }

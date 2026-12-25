@@ -16,6 +16,7 @@ use App\Services\Booking\BookingAnswers;
 use App\Services\Booking\BookingDraft;
 use App\Services\Booking\BookingDraftLine;
 use App\Services\Booking\BookingService;
+use App\Services\Booking\GuestLimits;
 use App\Services\Inventory\AvailabilityService;
 use App\ValueObjects\DateRange;
 use App\ValueObjects\Money;
@@ -228,6 +229,12 @@ new #[Title('Book for a walk-in guest')] class extends Component {
             ...$this->bookingAnswers()->messages($this->questions),
         ]);
 
+        $tooMany = GuestLimits::of($this->option(), (int) $this->quantity)->problems((int) $this->adults, (int) $this->kids);
+
+        if ($tooMany !== []) {
+            throw ValidationException::withMessages($tooMany);
+        }
+
         try {
             $availability->assertCanAllocate($this->option(), (int) $this->quantity, $this->stay() ?? $this->tourDay());
         } catch (OptionUnavailableException $exception) {
@@ -336,7 +343,7 @@ new #[Title('Book for a walk-in guest')] class extends Component {
         return Option::query()
             ->where('is_active', true)
             ->whereHas('item', fn (Builder $item) => $item->where('is_active', true)->where('item_status', ItemStatus::Published))
-            ->with('item.tourProfile')
+            ->with(['item.tourProfile', 'item.hotelProfile'])
             ->get()
             ->sortBy(fn (Option $option): string => "{$option->item?->name} {$option->name}")
             ->values();

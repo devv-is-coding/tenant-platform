@@ -1,9 +1,11 @@
 <?php
 
 use App\Enums\BookingApprovalStatus;
+use App\Enums\ItemType;
 use App\Enums\PlanTier;
 use App\Enums\Role;
 use App\Models\Booking;
+use App\Models\BookingLine;
 use App\Models\CheckIn;
 use App\Models\ItineraryStop;
 use App\Models\Tenant;
@@ -52,14 +54,51 @@ test('a customer checks in at a tour stop with the code they scanned, at the sto
         ->toBe([['booking_id' => $booking->id, 'itinerary_stop_id' => $stop->id]]);
 });
 
-test('the same group\'s code checks in each booking once', function () {
+test('scanning again at a stop answers with the first check-in, and records nothing more', function () {
     travelTo('2026-12-02 09:40:00');
-    [$agency, $token, , , $code] = touringCustomer();
+    [$agency, $token, , $stop, $code] = touringCustomer();
 
     callApi($agency, 'POST', 'check-ins', ['booking' => 'DGTE-2026-0002', 'code' => $code], $token)->assertCreated();
-    callApi($agency, 'POST', 'check-ins', ['booking' => 'DGTE-2026-0002', 'code' => $code], $token)
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['qr' => 'You already checked in at Tokyo.']);
+
+    travelTo('2026-12-02 11:00:00');
+    $laterCode = withinTenant($agency, fn (): string => app(QrTokenSigner::class)->forStop($stop));
+
+    callApi($agency, 'POST', 'check-ins', ['booking' => 'DGTE-2026-0002', 'code' => $laterCode], $token)
+        ->assertOk()
+        ->assertExactJson(['data' => [
+            'stop' => 'Tokyo',
+            'booking' => 'DGTE-2026-0002',
+            'checked_in_at' => '2026-12-02T09:40:00+00:00',
+        ]]);
+
+    expect(withinTenant($agency, fn (): int => CheckIn::query()->count()))->toBe(1);
+});
+
+test('a booking says which tour stops and which hotel stays are checked in', function () {
+    travelTo('2026-12-02 09:40:00');
+    [$agency, $token, $booking, $stop, $code] = touringCustomer();
+    $staff = User::factory()->role(Role::Staff)->for($agency)->create();
+    withinTenant($agency, fn () => BookingLine::factory()->for($booking)->create([
+        'option_id' => bookableRoom()->id, 'item_name' => 'Hotel Palwa', 'item_type' => ItemType::Hotel,
+    ]));
+    $checkInsByLine = fn (): array => array_column(callApi($agency, 'GET', 'bookings/DGTE-2026-0002', token: $token)->assertOk()->json('data.lines'), 'check_ins');
+
+    expect($checkInsByLine())->toBe([[], []]);
+
+    callApi($agency, 'POST', 'check-ins', ['booking' => 'DGTE-2026-0002', 'code' => $code], $token)->assertCreated();
+    $atTheStop = [['stop' => 'Tokyo', 'checked_in_at' => '2026-12-02T09:40:00+00:00']];
+
+    expect($checkInsByLine())->toBe([$atTheStop, []]);
+
+    travelTo('2026-12-02 15:00:00');
+    withinTenant($agency, fn (): CheckIn => app(FulfilmentService::class)->checkInWithBookingQr(app(QrTokenSigner::class)->forBooking($booking), $staff));
+
+    expect($checkInsByLine())->toBe([$atTheStop, [['stop' => null, 'checked_in_at' => '2026-12-02T15:00:00+00:00']]]);
+
+    // The agency drops the stop from the route: the guest was still there.
+    withinTenant($agency, fn () => $stop->delete());
+
+    expect($checkInsByLine()[0])->toBe($atTheStop);
 });
 
 test('a code scanned after its five minutes is refused', function () {
