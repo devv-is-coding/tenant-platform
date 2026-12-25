@@ -69,13 +69,22 @@ class CheckIn extends Model
     }
 
     /**
-     * Get the tour stop, or null for a booking-level (hotel) check-in or a
-     * stop since deleted.
+     * Get the tour stop, one since taken off the route included, or null for
+     * a booking-level check-in.
      *
      * @return BelongsTo<ItineraryStop, $this>
      */
     public function itineraryStop(): BelongsTo
     {
-        return $this->belongsTo(ItineraryStop::class);
+        return $this->belongsTo(ItineraryStop::class)->withTrashed();
+    }
+
+    /**
+     * Determine if the check-in is the whole booking's, by staff at the hotel
+     * or the desk, rather than one at a tour stop.
+     */
+    public function isForWholeBooking(): bool
+    {
+        return $this->itinerary_stop_id === null && $this->stop_label === null;
     }
 }

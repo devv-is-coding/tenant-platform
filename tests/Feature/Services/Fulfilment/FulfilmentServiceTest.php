@@ -168,12 +168,13 @@ test('a guest checks in at each stop only once per booking', function () {
 
         return [approvedBookingOn($stop, $customer), app(QrTokenSigner::class)->forStop($stop)];
     });
-    withinTenant($tenant, fn (): CheckIn => app(FulfilmentService::class)->checkInAtStop($booking, $token, $customer));
+    $first = withinTenant($tenant, fn (): CheckIn => app(FulfilmentService::class)->checkInAtStop($booking, $token, $customer));
 
-    expect(fn (): CheckIn => withinTenant($tenant, fn (): CheckIn => app(FulfilmentService::class)->checkInAtStop($booking, $token, $customer)))
-        ->toThrow(ValidationException::class, 'You already checked in at Tokyo.');
+    $again = withinTenant($tenant, fn (): CheckIn => app(FulfilmentService::class)->checkInAtStop($booking, $token, $customer));
 
-    expect(withinTenant($tenant, fn (): int => CheckIn::query()->count()))->toBe(1);
+    expect($again->is($first))->toBeTrue()
+        ->and($again->wasRecentlyCreated)->toBeFalse()
+        ->and(withinTenant($tenant, fn (): array => [CheckIn::query()->count(), AuditEvent::query()->where('action', AuditAction::CheckInRecorded)->count()]))->toBe([1, 1]);
 });
 
 test('a repeat customer checks in at a stop on each of their bookings on the tour', function () {

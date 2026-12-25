@@ -90,7 +90,9 @@ class FulfilmentService
     /**
      * Check the guest in at the tour stop whose code they scanned, on their
      * own booking with that tour. Once per stop per booking, recorded at the
-     * stop time the code carries rather than when it was scanned.
+     * stop time the code carries rather than when it was scanned. Scanned
+     * again there, the first check-in is returned and nothing more recorded:
+     * the answer to the first scan may never have reached the app.
      *
      * @throws ValidationException for a bad code, a booking that is not theirs or not for this tour, or one that cannot be checked in
      */
@@ -117,8 +119,10 @@ class FulfilmentService
 
             $this->ensureCanCheckIn($locked);
 
-            if ($locked->checkIns()->where('itinerary_stop_id', $stop->id)->exists()) {
-                throw ValidationException::withMessages(['qr' => __('You already checked in at :stop.', ['stop' => $stop->location])]);
+            $earlier = $locked->checkIns()->where('itinerary_stop_id', $stop->id)->first();
+
+            if ($earlier !== null) {
+                return $earlier;
             }
 
             $checkIn = $locked->checkIns()->create([

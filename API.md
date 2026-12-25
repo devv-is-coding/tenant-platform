@@ -654,6 +654,7 @@ A booking:
       "option_id": 31, "listing_name": "Apo Island Day Trip", "listing_slug": "apo-island",
       "image_url": "https://…/apo.jpg", "option_name": "Solo", "type": "tour",
       "quantity": 2, "nights": null, "starts_on": "2027-03-10", "ends_on": "2027-03-13", "adults": 2, "kids": 0,
+      "check_ins": [],
       "unit_price": { "amount_minor": 49900, "currency": "PHP", "formatted": "₱499.00" },
       "line_total": { "amount_minor": 99800, "currency": "PHP", "formatted": "₱998.00" }
     }
@@ -675,6 +676,16 @@ A booking:
   option.
 - **`lines[].listing_slug`:** opens the listing's page. `null` when the listing is no longer on sale.
 - **`lines[].image_url`:** the listing's featured picture as it is now, or `null`.
+- **`lines[].check_ins`:** where the guest is checked in on that line, oldest first, such as
+  `[{ "stop": "Apo Island", "checked_in_at": "2027-03-10T03:15:00+00:00" }]`; `[]` when nowhere yet.
+  `fulfilment_status` covers the whole booking, so use this to tell a tour from a hotel.
+  - tour: one entry per stop scanned, with the stop's name in `stop`. A stop the agency has since
+    taken off the route stays.
+  - hotel: one entry once staff scanned the booking's code or checked the guest in by hand, with
+    `stop` as `null`. A booking's code works once, so with two hotels on one booking both lines show
+    that same check-in.
+  - visa: always `[]`.
+  - A guest the desk checked in by hand on a tour has no stop: only `fulfilment_status` says so.
 - **`expires_at`:** the hold's deadline. A `pending` booking that is neither paid nor approved by
   then becomes `expired`. `null` when there is no hold.
 
@@ -1025,11 +1036,16 @@ guide's device.
 { "data": { "stop": "Apo Island", "booking": "BK-QZTR-104233", "checked_in_at": "2026-12-12T03:15:00+00:00" } }
 ```
 
+`200` with the same body when the customer already checked in at that stop on that booking:
+`checked_in_at` is the first check-in's, and nothing more is recorded. So sending again after a lost
+answer is safe while the code is still good (five minutes). After that it is refused as expired:
+`lines[].check_ins` of `GET bookings/{reference}` says whether the first try counted.
+
 Refusals:
 
 - `404 not_found`: no booking of the customer's has that reference.
-- `422` with `errors.qr`: the code is not valid here, the stop is not on this booking, or the
-  customer already checked in at it. The key is `qr`, not `code`.
+- `422` with `errors.qr`: the code is not valid here, it has expired, or the stop is not on this
+  booking. The key is `qr`, not `code`.
 - `422` with `errors.booking`: the booking cannot be checked in in its status.
 
 #### `GET bookings/{reference}/qr` *token*
