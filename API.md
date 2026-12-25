@@ -700,7 +700,7 @@ booked twice. A new booking answers `201`. No key: `400 idempotency_key_required
 | `lines.*.option_id` | An option of a published listing (`GET listings/{slug}`) |
 | `lines.*.quantity` | 1 to 50, default 1 |
 | `lines.*.starts_on`, `ends_on` | `YYYY-MM-DD`. Which to send depends on the option: see *Dates* below. |
-| `lines.*.adults`, `kids` | Guests: adults 1 to 50 (default 1), kids 0 to 50 (default 0). The listing's limits apply. |
+| `lines.*.adults`, `kids` | Guests: adults 1 to 50 (default 1), kids 0 to 50 (default 0). At most the listing's `max_adults` and `max_kids` for each one booked: `quantity` 2 of a room for 2 adults takes 4. A hotel sets no limit for kids, a visa none at all. |
 | `lines.*.answers` | The listing's `booking_questions`, keyed by question `id`. A required question left out fails as `lines.0.answers.7`. |
 
 **Dates.** What a line sends depends on its option's `availability` and its listing's `type`:

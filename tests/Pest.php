@@ -8,6 +8,7 @@ use App\Enums\TenantStatus;
 use App\Models\Booking;
 use App\Models\BookingLine;
 use App\Models\CustomerTransfer;
+use App\Models\HotelProfile;
 use App\Models\InventoryBatch;
 use App\Models\Item;
 use App\Models\ItineraryStop;
@@ -386,12 +387,14 @@ function approvedBookingOn(ItineraryStop $stop, User $customer, string $referenc
 }
 
 /**
- * A room on a published hotel with the given number of rooms, at 199.00 a
- * night. Call inside the agency.
+ * A room for two adults on a published hotel with the given number of rooms,
+ * at 199.00 a night. Call inside the agency.
  */
 function bookableRoom(int $rooms = 2): Option
 {
-    $room = Option::factory()->nightly()->for(Item::factory()->hotel()->published()->create(['name' => 'Hotel Palwa']))->create(['name' => 'Room 101', 'price' => Money::parse('199.00', 'PHP')]);
+    $hotel = Item::factory()->hotel()->published()->create(['name' => 'Hotel Palwa']);
+    HotelProfile::factory()->for($hotel)->create();
+    $room = Option::factory()->nightly()->for($hotel)->create(['name' => 'Room 101', 'price' => Money::parse('199.00', 'PHP')]);
     InventoryBatch::factory()->for($room)->create(['quantity' => $rooms]);
 
     return $room;

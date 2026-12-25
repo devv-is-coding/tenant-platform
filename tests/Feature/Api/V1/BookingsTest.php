@@ -119,6 +119,38 @@ test('a room booked without its stay is refused with the reason', function () {
         ->assertJsonPath('data.lines.0.nights', 2);
 });
 
+test('more guests than the listing takes for what is booked are refused with the reason', function (Closure $option, array $line, string $message) {
+    $option = withinTenant($this->agency, $option);
+
+    bookFromApp($this->agency, $this->token, $option, $line)
+        ->assertUnprocessable()
+        ->assertJsonPath('error.code', 'booking_not_possible')
+        ->assertJsonPath('error.message', $message);
+
+    expect(withinTenant($this->agency, fn (): int => Booking::count()))->toBe(0);
+})->with([
+    'adults on a tour' => [fn (): Option => seatOnTour(), ['adults' => 5], 'Solo takes at most 4 adults for the 1 booked.'],
+    'kids on a tour' => [fn (): Option => seatOnTour(), ['quantity' => 2, 'kids' => 5], 'Solo takes at most 4 children for the 2 booked.'],
+    'kids on a tour that takes none' => [function (): Option {
+        $seat = seatOnTour();
+        $seat->item->tourProfile->update(['max_kids' => 0]);
+
+        return $seat;
+    }, ['kids' => 1], 'Solo does not take children.'],
+    'adults in a room' => [fn (): Option => bookableRoom(), ['starts_on' => '2027-01-10', 'ends_on' => '2027-01-12', 'adults' => 3], 'Room 101 takes at most 2 adults for the 1 booked.'],
+]);
+
+test('the guest limit counts for each one booked, and a hotel sets none for kids', function (Closure $option, array $line) {
+    bookFromApp($this->agency, $this->token, withinTenant($this->agency, $option), $line)
+        ->assertCreated()
+        ->assertJsonPath('data.lines.0.adults', $line['adults'])
+        ->assertJsonPath('data.lines.0.kids', $line['kids']);
+})->with([
+    'two tour seats' => [fn (): Option => seatOnTour(), ['quantity' => 2, 'adults' => 8, 'kids' => 4]],
+    'two rooms' => [fn (): Option => bookableRoom(), ['starts_on' => '2027-01-10', 'ends_on' => '2027-01-12', 'quantity' => 2, 'adults' => 4, 'kids' => 9]],
+    'a visa, which has no limit' => [fn (): Option => bookableVisa(), ['adults' => 9, 'kids' => 9]],
+]);
+
 test('a tour\'s line carries its dates, its listing\'s picture, and its slug only while the listing is on sale', function () {
     withinTenant($this->agency, function (): void {
         $this->seat->item->update(['slug' => 'japan-discovery']);

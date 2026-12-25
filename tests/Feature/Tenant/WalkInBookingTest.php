@@ -104,6 +104,30 @@ test('a booking the stock cannot cover stops at the dates, before the guest is r
     expect(Booking::query()->count())->toBe(0);
 });
 
+test('more guests than the listing takes stop at the dates, each under its own field', function () {
+    travelTo('2026-12-01 09:00:00');
+    $tenant = tenantOnDomain(tier: PlanTier::Basic);
+    $customer = User::factory()->role(Role::Customer)->for($tenant)->create();
+    $seat = withinTenant($tenant, fn (): Option => seatOnTour());
+
+    walkInDesk($tenant, User::factory()->role(Role::Staff)->for($tenant)->create())
+        ->set('customer_id', $customer->id)
+        ->call('nextStep')
+        ->set(['option_id' => $seat->id, 'quantity' => '1'])
+        ->call('nextStep')
+        ->set(['adults' => '5', 'kids' => '3'])
+        ->call('nextStep')
+        ->assertSet('step', 3)
+        ->assertHasErrors([
+            'adults' => 'Solo takes at most 4 adults for the 1 booked.',
+            'kids' => 'Solo takes at most 2 children for the 1 booked.',
+        ])
+        ->set(['adults' => '4', 'kids' => '2'])
+        ->call('nextStep')
+        ->assertHasNoErrors()
+        ->assertSet('step', 4);
+});
+
 test('the desk\'s selects start on their placeholders, and every question of the chosen option starts unanswered', function () {
     $tenant = tenantOnDomain(tier: PlanTier::Basic);
     $customer = User::factory()->role(Role::Customer)->for($tenant)->create();

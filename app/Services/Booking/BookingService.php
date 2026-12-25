@@ -38,7 +38,8 @@ use LogicException;
  * Each line is checked first: the option is looked up inside this agency and
  * must be open for booking (active, on an active published item); its dates
  * follow its mode (a tour departs on its own dates, a room needs the stay, a
- * visa takes none); the ledger must cover it; and the listing's booking
+ * visa takes none); its guests must fit the listing (GuestLimits); the ledger
+ * must cover it; and the listing's booking
  * questions must be answered (CP-10, BookingAnswers), the answers stored on the
  * line with the questions' wording. Prices come from the option now and are
  * snapshotted on the line.
@@ -77,7 +78,7 @@ class BookingService
      * whole attempt back and books again with the units recounted, up to
      * MAX_ATTEMPTS times, then reports the option unavailable.
      *
-     * @throws InvalidArgumentException for a customer, option, quantity or dates the booking cannot take
+     * @throws InvalidArgumentException for a customer, option, quantity, guests or dates the booking cannot take
      * @throws ModelNotFoundException for an option this agency does not have
      * @throws OptionUnavailableException when the ledger cannot cover a line
      * @throws ValidationException for a booking question left unanswered or answered wrongly, keyed `lines.{index}.answers.{question id}`
@@ -377,7 +378,7 @@ class BookingService
      */
     private function planLine(BookingDraftLine $line, int $index): array
     {
-        $option = Option::query()->with('item.tourProfile')->findOrFail($line->optionId);
+        $option = Option::query()->with(['item.tourProfile', 'item.hotelProfile'])->findOrFail($line->optionId);
         $item = $option->item;
 
         if ($item === null || ! $option->is_active || ! $item->is_active || $item->item_status !== ItemStatus::Published) {
@@ -385,6 +386,12 @@ class BookingService
         }
 
         [$startsOn, $endsOn, $dates, $stayToCheck] = $this->datesFor($option, $line->stay);
+
+        $tooMany = GuestLimits::of($option, $line->quantity)->problems($line->adults, $line->kids);
+
+        if ($tooMany !== []) {
+            throw new InvalidArgumentException(implode(' ', $tooMany));
+        }
 
         $this->availability->assertCanAllocate($option, $line->quantity, $stayToCheck);
 
