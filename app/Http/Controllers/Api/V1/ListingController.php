@@ -123,7 +123,7 @@ class ListingController extends Controller
         }
 
         $item = $this->publishedListing($slug);
-        $options = $item->options()->where('is_active', true)->orderBy('price_minor')->orderBy('id')->get();
+        $options = $item->options()->with('item.tourProfile')->where('is_active', true)->orderBy('price_minor')->orderBy('id')->get();
 
         return response()->json(['data' => $options->map(fn (Option $option): array => [
             'option_id' => $option->id,

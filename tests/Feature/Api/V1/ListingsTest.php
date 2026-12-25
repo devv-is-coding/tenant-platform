@@ -188,6 +188,19 @@ test('availability gives seats left, rooms night by night, and nothing for what 
         ->assertJsonPath('data.0.available', 12);
 });
 
+test('availability counts each option of a tour on the day it departs', function () {
+    $agency = tenantOnDomain(tier: PlanTier::Basic);
+    withinTenant($agency, function () {
+        $tour = seatOnTour(12)->item;
+        $tour->update(['slug' => 'japan']);
+        InventoryBatch::factory()->for(Option::factory()->for($tour)->create(['price' => Money::parse('899.00', 'PHP')]))->create(['quantity' => 3]);
+    });
+
+    callApi($agency, 'GET', 'listings/japan/availability?from=2026-12-01&to=2026-12-02')
+        ->assertOk()
+        ->assertJsonPath('data.*.available', [12, 3]);
+});
+
 test('an inverted or too long date range is refused', function (string $query) {
     $agency = tenantOnDomain(tier: PlanTier::Basic);
     listing($agency, 'Seaside Inn', '2000.00', ['slug' => 'seaside-inn']);
